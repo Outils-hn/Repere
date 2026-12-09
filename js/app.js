@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '1.2';
+const VERSION = '1.4';
 const COULEURS = ['#E8590C', '#2B8A3E', '#1971C2', '#E03131', '#9C36B5', '#F08C00', '#0C8599', '#5C940D', '#C2255C', '#495057'];
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -95,7 +95,9 @@ function rendreTaches() {
     li.querySelector('.libelle').textContent = t.nom;
     li.addEventListener('click', (e) => {
       if (e.target.closest('.suppr, .isoler, input')) return;
-      E.tacheActive = t.id; rendreTaches();
+      // pas de reconstruction de la liste ici : elle casserait le double-clic (renommer)
+      E.tacheActive = t.id;
+      ul.querySelectorAll('.tache').forEach((x) => x.classList.toggle('active', x === li));
     });
     li.querySelector('.libelle').addEventListener('dblclick', () => renommer(li, t));
     li.querySelector('.isoler').addEventListener('click', () => isoler(E.isole === t.id ? null : t.id));
@@ -166,7 +168,16 @@ async function ouvrir(fichier) {
   catch (e) { toast("Ce PDF n'a pas pu être lu."); return; }
   E.doc = doc; E.bytes = bytes; E.nomFichier = fichier.name;
   E.nbPages = doc.numPages; E.page = 1; E.pages.clear();
-  E.cle = 'repere:' + (doc.fingerprints?.[0] || fichier.name);
+  // empreinte pdf.js + taille : deux PDF sans identifiant (/ID) peuvent avoir la meme empreinte
+  const fp = doc.fingerprints?.[0] || fichier.name;
+  E.cle = `repere:${fp}:${bytes.length}`;
+  // couleurs enregistrees avant la 1.4 (cle sans la taille) : reprises si c'est le meme fichier
+  try {
+    const ancien = localStorage.getItem('repere:' + fp);
+    if (ancien && !localStorage.getItem(E.cle) && JSON.parse(ancien).nom === fichier.name) {
+      localStorage.setItem(E.cle, ancien); localStorage.removeItem('repere:' + fp);
+    }
+  } catch (e) { /* stockage indisponible */ }
   E.histo = []; E.futur = [];
   E.taches = []; E.pieces = []; E.vues = []; E.ignores = []; E.isole = null; E.derniere = null;
   const retrouve = charger();
@@ -222,10 +233,10 @@ let rendu = null, minuterieRendu = 0;
 async function afficherPage(n, ajuster = false) {
   E.page = n;
   const info = await infosPage(n);
-  const [x0, y0, x1, y1] = info.view;
-  const W = x1 - x0, H = y1 - y0;
-  $('svg').setAttribute('viewBox', `0 0 ${W} ${H}`);
-  $('calque').setAttribute('transform', `matrix(1 0 0 -1 ${-x0} ${y1})`);
+  // la vue de pdf.js tient compte de la rotation de la page (/Rotate) : meme repere que l'image
+  const vp = info.page.getViewport({ scale: 1 });
+  $('svg').setAttribute('viewBox', `0 0 ${vp.width} ${vp.height}`);
+  $('calque').setAttribute('transform', `matrix(${vp.transform.join(' ')})`);
   if (ajuster) ajusterZoom(false);
   appliquerZoom();
   $('txtPage').textContent = `${n} / ${E.nbPages}`;
@@ -239,7 +250,7 @@ async function afficherPage(n, ajuster = false) {
 function ajusterZoom(appliquer = true) {
   const info = E.pages.get(E.page);
   if (!info) return;
-  const W = info.view[2] - info.view[0], H = info.view[3] - info.view[1];
+  const { width: W, height: H } = info.page.getViewport({ scale: 1 });
   const sc = $('scroll');
   E.base = Math.min((sc.clientWidth - 48) / W, (sc.clientHeight - 48) / H);
   E.zoom = 1;
@@ -249,7 +260,7 @@ function appliquerZoom(ancre) {
   const info = E.pages.get(E.page);
   if (!info) return;
   const sc = $('scroll'), f = $('feuille');
-  const W = info.view[2] - info.view[0], H = info.view[3] - info.view[1];
+  const { width: W, height: H } = info.page.getViewport({ scale: 1 });
   // garder le point sous la souris au meme endroit pendant le zoom
   let rel = null;
   if (ancre) {
@@ -297,6 +308,21 @@ const chemin = (pts, ferme = true) => {
   for (let i = 0; i < pts.length; i += 2) d += (i ? 'L' : 'M') + pts[i].toFixed(2) + ' ' + pts[i + 1].toFixed(2);
   return d + (ferme ? 'Z' : '');
 };
+// Bord d'une piece sans les coupures qui relient les trous au contour (segments
+// parcourus dans les deux sens) : sinon on verrait un trait en travers de la piece.
+const bordSansCoupures = (pts) => {
+  const n = pts.length / 2, cle = (i, j) => `${pts[2 * i].toFixed(2)},${pts[2 * i + 1].toFixed(2)}>${pts[2 * j].toFixed(2)},${pts[2 * j + 1].toFixed(2)}`;
+  const segs = new Set();
+  for (let i = 0; i < n; i++) segs.add(cle(i, (i + 1) % n));
+  let d = '', ouvert = false;
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    if (segs.has(cle(j, i))) { ouvert = false; continue; } // coupure : on saute
+    if (!ouvert) { d += 'M' + pts[2 * i].toFixed(2) + ' ' + pts[2 * i + 1].toFixed(2); ouvert = true; }
+    d += 'L' + pts[2 * j].toFixed(2) + ' ' + pts[2 * j + 1].toFixed(2);
+  }
+  return d;
+};
 function dessinerPieces() {
   const g = $('gPieces');
   g.innerHTML = '';
@@ -312,9 +338,12 @@ function dessinerPieces() {
       const el = document.createElementNS(SVGNS, 'path');
       el.setAttribute('d', chemin(poly));
       el.setAttribute('fill', c); el.setAttribute('fill-opacity', E.reste ? '0.3' : '0.45');
-      el.setAttribute('stroke', c); el.setAttribute('stroke-opacity', '0.8');
-      el.setAttribute('stroke-width', '0.6'); el.setAttribute('stroke-linejoin', 'round');
       grp.appendChild(el);
+      const bord = document.createElementNS(SVGNS, 'path');
+      bord.setAttribute('d', bordSansCoupures(poly)); bord.setAttribute('fill', 'none');
+      bord.setAttribute('stroke', c); bord.setAttribute('stroke-opacity', '0.8');
+      bord.setAttribute('stroke-width', '0.6'); bord.setAttribute('stroke-linejoin', 'round');
+      grp.appendChild(bord);
     }
     for (const tr of p.traits) {
       const el = document.createElementNS(SVGNS, 'path');
@@ -379,10 +408,14 @@ function dessinerReste() {
   const R = regionsDe(info);
   for (const l of zonesBlanches(info)) {
     const el = document.createElementNS(SVGNS, 'path');
-    el.setAttribute('d', chemin(contourZone(R, l)));
+    const c = contourZone(R, l);
+    el.setAttribute('d', chemin(c));
     el.setAttribute('fill', '#E03131'); el.setAttribute('fill-opacity', '0.35');
-    el.setAttribute('stroke', '#E03131'); el.setAttribute('stroke-width', '0.8');
     g.appendChild(el);
+    const bord = document.createElementNS(SVGNS, 'path');
+    bord.setAttribute('d', bordSansCoupures(c)); bord.setAttribute('fill', 'none');
+    bord.setAttribute('stroke', '#E03131'); bord.setAttribute('stroke-width', '0.8');
+    g.appendChild(bord);
   }
 }
 function basculerReste() {
@@ -415,10 +448,13 @@ function survol(polys, traits = [], couleur) {
     el.setAttribute('d', chemin(poly));
     el.setAttribute('class', 'survol');
     el.setAttribute('fill', c); el.setAttribute('fill-opacity', '0.18');
-    el.setAttribute('stroke', c); el.setAttribute('stroke-width', '1.2');
-    el.setAttribute('vector-effect', 'non-scaling-stroke');
-    el.setAttribute('stroke-dasharray', '4 3');
     g.appendChild(el);
+    const bord = document.createElementNS(SVGNS, 'path');
+    bord.setAttribute('d', bordSansCoupures(poly)); bord.setAttribute('class', 'survol'); bord.setAttribute('fill', 'none');
+    bord.setAttribute('stroke', c); bord.setAttribute('stroke-width', '1.2');
+    bord.setAttribute('vector-effect', 'non-scaling-stroke');
+    bord.setAttribute('stroke-dasharray', '4 3');
+    g.appendChild(bord);
   }
   for (const tr of traits) {
     const el = document.createElementNS(SVGNS, 'path');
@@ -556,6 +592,8 @@ function finirLasso(poly) {
     const b = boiteZone(R, l);
     if (b[0] < bb[0] || b[1] < bb[1] || b[2] > bb[2] || b[3] > bb[3]) continue;
     const c = contourZone(R, l);
+    const pi = pointsInterieurs(R)[l];
+    if (pi && fs.some((f) => f.ferme && dedans(pi[0], pi[1], f.pts))) continue; // deja prise par sa forme
     let ok = true;
     for (let i = 0; i < c.length && ok; i += 2) ok = dedans(c[i], c[i + 1], poly);
     if (ok) polys.push(c);
@@ -574,6 +612,8 @@ function brancherSouris() {
       sc.classList.add('glisse'); svg.setPointerCapture(ev.pointerId); ev.preventDefault(); return;
     }
     if (ev.button !== 0) return;
+    ev.preventDefault(); // evite qu'un texte selectionne ailleurs parte en glisser-deposer
+    window.getSelection()?.removeAllRanges();
     const [x, y] = versPdf(ev);
     if (E.outil === 'gomme') {
       trace = { genre: 'gomme', efface: false };
@@ -650,6 +690,17 @@ function brancherSouris() {
     }
   });
 
+  // Geste interrompu par le navigateur (glisser-deposer natif d'un texte selectionne,
+  // changement de fenetre...) : on termine proprement, sinon la gomme continuerait
+  // d'effacer au simple survol et rien ne serait enregistre.
+  svg.addEventListener('pointercancel', () => {
+    if (pan) { pan = null; sc.classList.remove('glisse'); return; }
+    if (!trace || trace.genre === 'poly') return;
+    const t = trace; trace = null; majTrace();
+    if (t.genre === 'gomme' && t.efface) apresChangement();
+  });
+  // pas de glisser-deposer natif ni de selection de texte depuis le plan
+  svg.addEventListener('dragstart', (ev) => ev.preventDefault());
   svg.addEventListener('dblclick', () => { if (trace?.genre === 'poly') finirPoly(); });
   svg.addEventListener('contextmenu', (ev) => {
     if (!E.doc || !E.reste) return;
@@ -826,7 +877,12 @@ async function exporter() {
     };
     for (const p of liste) {
       const c = hexa(couleurDe(p.tache));
-      for (const poly of p.polys) pg.drawSvgPath(d(poly, true), { x: mx, y: my + mh, color: c, opacity: 0.4, borderColor: c, borderWidth: 0.5, borderOpacity: 0.8 });
+      for (const poly of p.polys) {
+        pg.drawSvgPath(d(poly, true), { x: mx, y: my + mh, color: c, opacity: 0.4 });
+        // bord sans les coupures des trous (meme retournement de y que d())
+        const plie = Array.from(poly, (v, k) => (k % 2 ? my + mh - v : v - mx));
+        pg.drawSvgPath(bordSansCoupures(plie), { x: mx, y: my + mh, borderColor: c, borderWidth: 0.5, borderOpacity: 0.8 });
+      }
       for (const tr of p.traits) {
         pg.drawSvgPath(d(tr, false), {
           x: mx, y: my + mh, borderColor: c, borderWidth: p.ep || 1.6, borderOpacity: p.ep ? 0.4 : 0.7,

@@ -87,49 +87,85 @@ export function zoneSous(R, x, y) {
 // Aire de la zone en points carres
 export function aireZone(R, l) { return R.infos[l].aire / (R.s * R.s); }
 
-// Contour exterieur d'une zone, en coordonnees PDF [x0,y0,x1,y1,...]
+// Contour d'une zone, en coordonnees PDF [x0,y0,x1,y1,...], trous compris.
+// Les trous (decoupe dans une tole, petite piece posee dans une grande) sont relies
+// au contour exterieur par une fine coupure ("trou de serrure") : on garde un seul
+// polygone, et le remplissage, le point-dans-polygone et l'aire restent justes.
 export function contourZone(R, l) {
   if (R.contours.has(l)) return R.contours.get(l);
   const { W, lab } = R;
   const [mx, my, Mx, My] = R.infos[l].bb;
   const dans = (x, y) => x >= mx && x <= Mx && y >= my && y <= My && lab[y * W + x] === l;
-  // Premier pixel (en haut a gauche)
-  let sx = -1, sy = my;
-  for (let x = mx; x <= Mx; x++) if (dans(x, my)) { sx = x; break; }
-  // Suivi de bord sur les coins des pixels (marching squares)
-  const pts = [];
-  let x = sx, y = sy, dir = 0; // 0 droite, 1 bas, 2 gauche, 3 haut
+  const vus = new Set(); // pixels dont le bord du haut a deja ete suivi
   const DX = [1, 0, -1, 0], DY = [0, 1, 0, -1];
   const maxPas = 4 * (Mx - mx + 3) * (My - my + 3);
-  for (let pas = 0; pas < maxPas; pas++) {
-    pts.push(x, y);
-    // pixels autour du coin (x, y) : a=haut-gauche b=haut-droite c=bas-gauche d=bas-droite
-    const a = dans(x - 1, y - 1), b = dans(x, y - 1), c = dans(x - 1, y), d = dans(x, y);
-    // on garde la zone a droite du sens de marche
-    const ordre = [(dir + 3) % 4, dir, (dir + 1) % 4, (dir + 2) % 4];
-    let trouve = false;
-    for (const nd of ordre) {
-      // peut-on avancer dans la direction nd ? (zone a droite, vide a gauche)
-      let droite, gauche;
-      if (nd === 0) { droite = d; gauche = b; }
-      else if (nd === 1) { droite = c; gauche = d; }
-      else if (nd === 2) { droite = a; gauche = c; }
-      else { droite = b; gauche = a; }
-      if (droite && !gauche) { dir = nd; trouve = true; break; }
+  // Suivi de bord sur les coins des pixels (marching squares), zone a droite du sens de marche
+  const suivre = (sx, sy) => {
+    const pts = [];
+    let x = sx, y = sy, dir = 0; // 0 droite, 1 bas, 2 gauche, 3 haut
+    for (let pas = 0; pas < maxPas; pas++) {
+      pts.push(x, y);
+      // pixels autour du coin (x, y) : a=haut-gauche b=haut-droite c=bas-gauche d=bas-droite
+      const a = dans(x - 1, y - 1), b = dans(x, y - 1), c = dans(x - 1, y), d = dans(x, y);
+      const ordre = [(dir + 3) % 4, dir, (dir + 1) % 4, (dir + 2) % 4];
+      let trouve = false;
+      for (const nd of ordre) {
+        let droite, gauche;
+        if (nd === 0) { droite = d; gauche = b; }
+        else if (nd === 1) { droite = c; gauche = d; }
+        else if (nd === 2) { droite = a; gauche = c; }
+        else { droite = b; gauche = a; }
+        if (droite && !gauche) { dir = nd; trouve = true; break; }
+      }
+      if (!trouve) break;
+      if (dir === 0) vus.add(y * W + x); // on longe le haut du pixel (x, y)
+      x += DX[dir]; y += DY[dir];
+      if (x === sx && y === sy) break;
     }
-    if (!trouve) break;
-    x += DX[dir]; y += DY[dir];
-    if (x === sx && y === sy) break;
+    return pts;
+  };
+  // 1. contour exterieur : premier pixel en haut a gauche
+  let sx = -1;
+  for (let x = mx; x <= Mx; x++) if (dans(x, my)) { sx = x; break; }
+  let anneau = douglas(suivre(sx, my), 0.8);
+  // 2. trous : un pixel de la zone dont le voisin du haut n'en est pas, bord pas encore suivi
+  const minTrou = 4 * R.s * R.s; // ~4 pt2 : on ignore les tout petits (jours entre traits)
+  let nbTrous = 0;
+  for (let y = my + 1; y <= My && nbTrous < 60; y++) {
+    for (let x = mx; x <= Mx; x++) {
+      const i = y * W + x;
+      if (lab[i] !== l || lab[i - W] === l || vus.has(i)) continue;
+      const trou = suivre(x, y);
+      if (trou.length < 8 || Math.abs(aireSignee(trou)) < minTrou) continue;
+      anneau = relier(anneau, douglas(trou, 0.8));
+      nbTrous++;
+    }
   }
-  // Simplification puis retour en coordonnees PDF
-  const simple = douglas(pts, 0.8);
-  const out = new Float64Array(simple.length);
-  for (let i = 0; i < simple.length; i += 2) {
-    out[i] = R.x0 + simple[i] / R.s;
-    out[i + 1] = R.y1 - simple[i + 1] / R.s;
+  const out = new Float64Array(anneau.length);
+  for (let i = 0; i < anneau.length; i += 2) {
+    out[i] = R.x0 + anneau[i] / R.s;
+    out[i + 1] = R.y1 - anneau[i + 1] / R.s;
   }
   R.contours.set(l, out);
   return out;
+}
+
+function aireSignee(p) {
+  let s = 0;
+  for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; s += p[i] * p[j + 1] - p[j] * p[i + 1]; }
+  return s / 2;
+}
+// Insere le trou dans l'anneau par le chemin le plus court (sommet le plus proche)
+function relier(anneau, trou) {
+  let best = Infinity, ia = 0, it = 0;
+  for (let i = 0; i < anneau.length; i += 2) {
+    for (let j = 0; j < trou.length; j += 2) {
+      const d = (anneau[i] - trou[j]) ** 2 + (anneau[i + 1] - trou[j + 1]) ** 2;
+      if (d < best) { best = d; ia = i; it = j; }
+    }
+  }
+  const tour = [...trou.slice(it), ...trou.slice(0, it), trou[it], trou[it + 1]];
+  return [...anneau.slice(0, ia + 2), ...tour, ...anneau.slice(ia)];
 }
 
 // Douglas-Peucker (version iterative) sur un polygone ferme
