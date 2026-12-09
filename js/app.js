@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '1.7';
+const VERSION = '1.8';
 const COULEURS = ['#E8590C', '#2B8A3E', '#1971C2', '#E03131', '#9C36B5', '#F08C00', '#0C8599', '#5C940D', '#C2255C', '#495057'];
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -79,25 +79,43 @@ function ajouterTache(nom) {
   apresChangement();
 }
 function couleurDe(id) { return E.taches.find((t) => t.id === id)?.couleur || '#999'; }
-// Statut d'une tache : a lancer (contour), en production (hachure), terminee (plein)
-const STATUTS = { lancer: 'À lancer', prod: 'En production', fini: 'Terminée' };
-const SUITE = { lancer: 'prod', prod: 'fini', fini: 'lancer' };
-const COURT = { lancer: 'À lancer', prod: 'En prod', fini: 'Terminée' }; // etiquette de la liste
-const statutDe = (id) => E.taches.find((t) => t.id === id)?.statut || 'lancer';
-// Motif de hachures (une par couleur) pour les taches en production
-function motifHachure(couleur) {
-  const id = 'h' + couleur.slice(1);
-  if (!document.getElementById(id)) {
-    const pat = document.createElementNS(SVGNS, 'pattern');
-    pat.id = id; pat.setAttribute('patternUnits', 'userSpaceOnUse');
-    pat.setAttribute('width', '5'); pat.setAttribute('height', '5');
-    pat.setAttribute('patternTransform', 'rotate(45)');
-    const l = document.createElementNS(SVGNS, 'rect');
-    l.setAttribute('width', '2'); l.setAttribute('height', '5'); l.setAttribute('fill', couleur); l.setAttribute('fill-opacity', '0.55');
-    pat.appendChild(l);
-    $('defs').appendChild(pat);
-  }
-  return `url(#${id})`;
+// Statuts des taches : liste personnalisable, commune a tous les plans (gardee dans le navigateur)
+const CLE_STATUTS = 'repere-statuts';
+const STATUTS_DEFAUT = [{ id: 'lancer', nom: 'À lancer' }, { id: 'prod', nom: 'En production' }, { id: 'fini', nom: 'Terminée' }];
+let statuts = (() => {
+  try { const l = JSON.parse(localStorage.getItem(CLE_STATUTS) || 'null'); if (Array.isArray(l) && l.length) return l; } catch (e) { /* abime */ }
+  return STATUTS_DEFAUT.map((x) => ({ ...x }));
+})();
+function sauverStatuts() { try { localStorage.setItem(CLE_STATUTS, JSON.stringify(statuts)); } catch (e) { /* plein */ } }
+// statut d'une tache (le premier de la liste si le sien a ete supprime)
+const statutTache = (t) => statuts.find((x) => x.id === t.statut) || statuts[0];
+// teinte de l'etiquette : gris au debut de la liste, vert a la fin, ambre entre les deux
+function teinteStatut(st) {
+  const i = statuts.indexOf(st), n = statuts.length;
+  return i === n - 1 && n > 1 ? 'fin' : i === 0 ? 'debut' : 'milieu';
+}
+function rendreStatuts() {
+  const ul = $('listeStatuts');
+  ul.innerHTML = '';
+  statuts.forEach((st) => {
+    const li = document.createElement('li');
+    li.className = 'statut-ligne';
+    li.innerHTML = `<span class="statut t-${teinteStatut(st)}"></span><button class="suppr" title="Supprimer ce statut">×</button>`;
+    const lib = li.querySelector('.statut');
+    lib.textContent = st.nom; lib.title = 'Double-clic pour renommer';
+    lib.addEventListener('dblclick', () => {
+      lib.innerHTML = '<input type="text" maxlength="24">';
+      const inp = lib.firstChild; inp.value = st.nom; inp.focus(); inp.select();
+      const fini = (ok) => { if (ok && inp.value.trim()) st.nom = inp.value.trim(); sauverStatuts(); rendreStatuts(); rendreTaches(); };
+      inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') fini(true); if (e.key === 'Escape') fini(false); e.stopPropagation(); });
+      inp.addEventListener('blur', () => fini(true));
+    });
+    li.querySelector('.suppr').addEventListener('click', () => {
+      if (statuts.length <= 1) { toast('Il faut garder au moins un statut.'); return; }
+      statuts = statuts.filter((x) => x !== st); sauverStatuts(); rendreStatuts(); rendreTaches();
+    });
+    ul.appendChild(li);
+  });
 }
 
 function rendreTaches() {
@@ -110,11 +128,12 @@ function rendreTaches() {
     li.className = 'tache' + (t.id === E.tacheActive ? ' active' : '') + (E.isole === t.id ? ' isolee' : '');
     li.innerHTML = `<span class="pastille" style="background:${t.couleur}" title="Changer la couleur"><input type="color" value="${t.couleur}"></span>
       <span class="libelle" title="Double-clic pour renommer"></span>
-      <button class="statut s-${t.statut || 'lancer'}" title="Statut : ${STATUTS[t.statut || 'lancer']} (clic pour passer à l'étape suivante)">${COURT[t.statut || 'lancer']}</button>
+      <button class="statut t-${teinteStatut(statutTache(t))}" title="Statut (clic pour passer au suivant)"></button>
       <span class="num">${i < 9 ? i + 1 : ''}</span>
       <button class="isoler" title="Isoler cette tâche (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></button>
       <button class="suppr" title="Supprimer la tâche">×</button>`;
     li.querySelector('.libelle').textContent = t.nom;
+    li.querySelector('.statut').textContent = statutTache(t).nom;
     li.addEventListener('click', (e) => {
       if (e.target.closest('.suppr, .isoler, .statut, input')) return;
       // pas de reconstruction de la liste ici : elle casserait le double-clic (renommer)
@@ -124,8 +143,9 @@ function rendreTaches() {
     li.querySelector('.libelle').addEventListener('dblclick', () => renommer(li, t));
     li.querySelector('.isoler').addEventListener('click', () => isoler(E.isole === t.id ? null : t.id));
     li.querySelector('.statut').addEventListener('click', () => {
-      memoriser(); t.statut = SUITE[t.statut || 'lancer']; apresChangement();
-      toast(`« ${t.nom} » : ${STATUTS[t.statut].toLowerCase()}`);
+      const i = statuts.indexOf(statutTache(t));
+      memoriser(); t.statut = statuts[(i + 1) % statuts.length].id; apresChangement();
+      toast(`« ${t.nom} » : ${statutTache(t).nom}`);
     });
     const ic = li.querySelector('input[type=color]');
     ic.addEventListener('change', () => { memoriser(); t.couleur = ic.value; apresChangement(); });
@@ -357,7 +377,6 @@ function dessinerPieces() {
     if (p.page !== E.page) continue;
     // mode "ce qui reste" : tout ce qui est colorie passe en gris
     const c = E.reste ? '#8A8880' : couleurDe(p.tache);
-    const st = E.reste ? 'fini' : statutDe(p.tache);
     const grp = document.createElementNS(SVGNS, 'g');
     grp.setAttribute('class', 'piece');
     grp.dataset.id = p.id;
@@ -365,14 +384,12 @@ function dessinerPieces() {
     for (const poly of p.polys) {
       const el = document.createElementNS(SVGNS, 'path');
       el.setAttribute('d', chemin(poly));
-      // a lancer : voile leger + contour marque ; en production : hachure ; terminee : plein
-      if (st === 'prod') el.setAttribute('fill', motifHachure(c));
-      else { el.setAttribute('fill', c); el.setAttribute('fill-opacity', E.reste ? '0.3' : st === 'lancer' ? '0.14' : '0.45'); }
+      el.setAttribute('fill', c); el.setAttribute('fill-opacity', E.reste ? '0.3' : '0.45');
       grp.appendChild(el);
       const bord = document.createElementNS(SVGNS, 'path');
       bord.setAttribute('d', bordSansCoupures(poly)); bord.setAttribute('fill', 'none');
-      bord.setAttribute('stroke', c); bord.setAttribute('stroke-opacity', st === 'fini' ? '0.8' : '1');
-      bord.setAttribute('stroke-width', st === 'fini' ? '0.6' : '1.4'); bord.setAttribute('stroke-linejoin', 'round');
+      bord.setAttribute('stroke', c); bord.setAttribute('stroke-opacity', '0.8');
+      bord.setAttribute('stroke-width', '0.6'); bord.setAttribute('stroke-linejoin', 'round');
       grp.appendChild(bord);
     }
     for (const tr of p.traits) {
@@ -1069,11 +1086,10 @@ async function exporter() {
     for (const p of liste) {
       const c = hexa(couleurDe(p.tache));
       for (const poly of p.polys) {
-        const st = statutDe(p.tache);
-        pg.drawSvgPath(d(poly, true), { x: mx, y: my + mh, color: c, opacity: st === 'fini' ? 0.4 : st === 'prod' ? 0.25 : 0.1 });
+        pg.drawSvgPath(d(poly, true), { x: mx, y: my + mh, color: c, opacity: 0.4 });
         // bord sans les coupures des trous (meme retournement de y que d())
         const plie = Array.from(poly, (v, k) => (k % 2 ? my + mh - v : v - mx));
-        pg.drawSvgPath(bordSansCoupures(plie), { x: mx, y: my + mh, borderColor: c, borderWidth: st === 'fini' ? 0.5 : 1.2, borderOpacity: 0.9, ...(st === 'prod' ? { borderDashArray: [3, 2] } : {}) });
+        pg.drawSvgPath(bordSansCoupures(plie), { x: mx, y: my + mh, borderColor: c, borderWidth: 0.5, borderOpacity: 0.8 });
       }
       for (const tr of p.traits) {
         pg.drawSvgPath(d(tr, false), {
@@ -1085,13 +1101,13 @@ async function exporter() {
     // legende des taches presentes sur la page, en haut a gauche
     const ids = [...new Set(liste.map((p) => p.tache))];
     const taches = E.taches.filter((t) => ids.includes(t.id));
-    const lh = 13, larg = 14 + Math.max(...taches.map((t) => police.widthOfTextAtSize(`${t.nom} (${STATUTS[t.statut || 'lancer'].toLowerCase()})`, 9))) + 30;
+    const lh = 13, larg = 14 + Math.max(...taches.map((t) => police.widthOfTextAtSize(`${t.nom} (${statutTache(t).nom.toLowerCase()})`, 9))) + 30;
     const top = my + mh - 12;
     pg.drawRectangle({ x: mx + 10, y: top - lh * taches.length - 8, width: larg, height: lh * taches.length + 8, color: rgb(1, 1, 1), opacity: 0.9, borderColor: rgb(0.3, 0.3, 0.3), borderWidth: 0.5 });
     taches.forEach((t, k) => {
       const y = top - 6 - lh * (k + 1) + 3;
       pg.drawRectangle({ x: mx + 16, y, width: 9, height: 9, color: hexa(t.couleur), opacity: 0.7 });
-      pg.drawText(`${t.nom} (${STATUTS[t.statut || 'lancer'].toLowerCase()})`, { x: mx + 30, y: y + 1.5, size: 9, font: police, color: rgb(0.1, 0.1, 0.1) });
+      pg.drawText(`${t.nom} (${statutTache(t).nom.toLowerCase()})`, { x: mx + 30, y: y + 1.5, size: 9, font: police, color: rgb(0.1, 0.1, 0.1) });
     });
   }
   const out = await pdf.save();
@@ -1173,6 +1189,12 @@ function brancherClavier() {
 function brancherInterface() {
   $('inputPdf').addEventListener('change', (e) => { ouvrir(e.target.files[0]); e.target.value = ''; });
   $('btnExport').addEventListener('click', exporter);
+  $('formStatut').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nom = $('nomStatut').value.trim(); if (!nom) return;
+    statuts.push({ id: uid(), nom }); sauverStatuts(); rendreStatuts(); rendreTaches();
+    $('nomStatut').value = ''; $('nomStatut').blur();
+  });
   $('btnReprise').addEventListener('click', () => reprendre($('selReprise').value));
   $('btnRepriseNon').addEventListener('click', () => { $('reprise').hidden = true; });
   $('btnToutValider').addEventListener('click', () => {
@@ -1215,6 +1237,7 @@ function brancherInterface() {
 brancherInterface();
 brancherSouris();
 brancherClavier();
+rendreStatuts();
 rendreTaches();
 rendreAvance();
 majBoutons();

@@ -170,10 +170,7 @@ kbd {
 #svg { touch-action: none; }
 
 /* Statut d'une tache */
-.tache .statut { border: 1px solid currentColor; background: none; border-radius: 99px; font: 500 10px/1 Geist, sans-serif; padding: 3px 7px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
-.tache .statut.s-lancer { color: var(--gris); }
-.tache .statut.s-prod { color: #B45309; background: repeating-linear-gradient(45deg, rgb(180 83 9 / .12) 0 3px, transparent 3px 6px); }
-.tache .statut.s-fini { color: #15803D; background: rgb(21 128 61 / .1); }
+.statut { border: 1px solid currentColor; background: none; border-radius: 99px; font: 500 10px/1 Geist, sans-serif; padding: 3px 7px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
 
 /* Nouvel indice : reprise des couleurs */
 .reprise { background: var(--accent-doux); border-radius: 8px; padding: 10px 12px; }
@@ -181,3 +178,15 @@ kbd {
 .reprise .ligne-btn { display: flex; gap: 6px; }
 .averifier { background: #FEF3C7; border-radius: 8px; padding: 10px 12px; }
 .averifier .btn { margin-top: 6px; }
+
+.tache .statut, .statut-ligne .statut { max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
+.statut.t-debut { color: var(--gris); }
+.statut.t-milieu { color: #B45309; background: rgb(180 83 9 / .1); }
+.statut.t-fin { color: #15803D; background: rgb(21 128 61 / .1); }
+.statuts summary { font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); cursor: pointer; margin-bottom: 8px; }
+.liste-statuts { list-style: none; padding: 0; margin: 0 0 8px; display: flex; flex-wrap: wrap; gap: 6px; }
+.statut-ligne { display: inline-flex; align-items: center; gap: 2px; }
+.statut-ligne .statut { cursor: text; max-width: 140px; }
+.statut-ligne .statut input { width: 90px; border: none; background: transparent; font: inherit; color: inherit; outline: none; }
+.statut-ligne .suppr { border: none; background: none; cursor: pointer; color: var(--gris); padding: 0 2px; font-size: 14px; visibility: hidden; }
+.statut-ligne:hover .suppr { visibility: visible; }
