@@ -168,3 +168,9 @@ kbd {
 /* Plan : pas de selection de texte ni de glisser natif pendant les gestes */
 .zone .scroll, #svg { user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
 #svg { touch-action: none; }
+
+/* Statut d'une tache */
+.tache .statut { border: 1px solid currentColor; background: none; border-radius: 99px; font: 500 10px/1 Geist, sans-serif; padding: 3px 7px; cursor: pointer; white-space: nowrap; flex-shrink: 0; }
+.tache .statut.s-lancer { color: var(--gris); }
+.tache .statut.s-prod { color: #B45309; background: repeating-linear-gradient(45deg, rgb(180 83 9 / .12) 0 3px, transparent 3px 6px); }
+.tache .statut.s-fini { color: #15803D; background: rgb(21 128 61 / .1); }

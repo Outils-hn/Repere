@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '1.5';
+const VERSION = '1.6';
 const COULEURS = ['#E8590C', '#2B8A3E', '#1971C2', '#E03131', '#9C36B5', '#F08C00', '#0C8599', '#5C940D', '#C2255C', '#495057'];
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -78,6 +78,26 @@ function ajouterTache(nom) {
   apresChangement();
 }
 function couleurDe(id) { return E.taches.find((t) => t.id === id)?.couleur || '#999'; }
+// Statut d'une tache : a lancer (contour), en production (hachure), terminee (plein)
+const STATUTS = { lancer: 'À lancer', prod: 'En production', fini: 'Terminée' };
+const SUITE = { lancer: 'prod', prod: 'fini', fini: 'lancer' };
+const COURT = { lancer: 'À lancer', prod: 'En prod', fini: 'Terminée' }; // etiquette de la liste
+const statutDe = (id) => E.taches.find((t) => t.id === id)?.statut || 'lancer';
+// Motif de hachures (une par couleur) pour les taches en production
+function motifHachure(couleur) {
+  const id = 'h' + couleur.slice(1);
+  if (!document.getElementById(id)) {
+    const pat = document.createElementNS(SVGNS, 'pattern');
+    pat.id = id; pat.setAttribute('patternUnits', 'userSpaceOnUse');
+    pat.setAttribute('width', '5'); pat.setAttribute('height', '5');
+    pat.setAttribute('patternTransform', 'rotate(45)');
+    const l = document.createElementNS(SVGNS, 'rect');
+    l.setAttribute('width', '2'); l.setAttribute('height', '5'); l.setAttribute('fill', couleur); l.setAttribute('fill-opacity', '0.55');
+    pat.appendChild(l);
+    $('defs').appendChild(pat);
+  }
+  return `url(#${id})`;
+}
 
 function rendreTaches() {
   const ul = $('listeTaches');
@@ -89,18 +109,23 @@ function rendreTaches() {
     li.className = 'tache' + (t.id === E.tacheActive ? ' active' : '') + (E.isole === t.id ? ' isolee' : '');
     li.innerHTML = `<span class="pastille" style="background:${t.couleur}" title="Changer la couleur"><input type="color" value="${t.couleur}"></span>
       <span class="libelle" title="Double-clic pour renommer"></span>
+      <button class="statut s-${t.statut || 'lancer'}" title="Statut : ${STATUTS[t.statut || 'lancer']} (clic pour passer à l'étape suivante)">${COURT[t.statut || 'lancer']}</button>
       <span class="num">${i < 9 ? i + 1 : ''}</span>
       <button class="isoler" title="Isoler cette tâche (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></button>
       <button class="suppr" title="Supprimer la tâche">×</button>`;
     li.querySelector('.libelle').textContent = t.nom;
     li.addEventListener('click', (e) => {
-      if (e.target.closest('.suppr, .isoler, input')) return;
+      if (e.target.closest('.suppr, .isoler, .statut, input')) return;
       // pas de reconstruction de la liste ici : elle casserait le double-clic (renommer)
       E.tacheActive = t.id;
       ul.querySelectorAll('.tache').forEach((x) => x.classList.toggle('active', x === li));
     });
     li.querySelector('.libelle').addEventListener('dblclick', () => renommer(li, t));
     li.querySelector('.isoler').addEventListener('click', () => isoler(E.isole === t.id ? null : t.id));
+    li.querySelector('.statut').addEventListener('click', () => {
+      memoriser(); t.statut = SUITE[t.statut || 'lancer']; apresChangement();
+      toast(`« ${t.nom} » : ${STATUTS[t.statut].toLowerCase()}`);
+    });
     const ic = li.querySelector('input[type=color]');
     ic.addEventListener('change', () => { memoriser(); t.couleur = ic.value; apresChangement(); });
     li.querySelector('.suppr').addEventListener('click', () => {
@@ -330,6 +355,7 @@ function dessinerPieces() {
     if (p.page !== E.page) continue;
     // mode "ce qui reste" : tout ce qui est colorie passe en gris
     const c = E.reste ? '#8A8880' : couleurDe(p.tache);
+    const st = E.reste ? 'fini' : statutDe(p.tache);
     const grp = document.createElementNS(SVGNS, 'g');
     grp.setAttribute('class', 'piece');
     grp.dataset.id = p.id;
@@ -337,12 +363,14 @@ function dessinerPieces() {
     for (const poly of p.polys) {
       const el = document.createElementNS(SVGNS, 'path');
       el.setAttribute('d', chemin(poly));
-      el.setAttribute('fill', c); el.setAttribute('fill-opacity', E.reste ? '0.3' : '0.45');
+      // a lancer : voile leger + contour marque ; en production : hachure ; terminee : plein
+      if (st === 'prod') el.setAttribute('fill', motifHachure(c));
+      else { el.setAttribute('fill', c); el.setAttribute('fill-opacity', E.reste ? '0.3' : st === 'lancer' ? '0.14' : '0.45'); }
       grp.appendChild(el);
       const bord = document.createElementNS(SVGNS, 'path');
       bord.setAttribute('d', bordSansCoupures(poly)); bord.setAttribute('fill', 'none');
-      bord.setAttribute('stroke', c); bord.setAttribute('stroke-opacity', '0.8');
-      bord.setAttribute('stroke-width', '0.6'); bord.setAttribute('stroke-linejoin', 'round');
+      bord.setAttribute('stroke', c); bord.setAttribute('stroke-opacity', st === 'fini' ? '0.8' : '1');
+      bord.setAttribute('stroke-width', st === 'fini' ? '0.6' : '1.4'); bord.setAttribute('stroke-linejoin', 'round');
       grp.appendChild(bord);
     }
     for (const tr of p.traits) {
@@ -744,9 +772,14 @@ function brancherSouris() {
   svg.addEventListener('dragstart', (ev) => ev.preventDefault());
   svg.addEventListener('dblclick', () => { if (trace?.genre === 'poly') finirPoly(); });
   svg.addEventListener('contextmenu', (ev) => {
-    if (!E.doc || !E.reste) return;
+    if (!E.doc) return;
     ev.preventDefault();
-    ignorerZone(...versPdf(ev));
+    if (E.reste) { ignorerZone(...versPdf(ev)); return; }
+    // pipette : reprendre la tache de la piece cliquee
+    const p = pieceSous(...versPdf(ev));
+    if (!p) { toast('Clic droit sur une pièce coloriée pour reprendre sa tâche.'); return; }
+    E.tacheActive = p.tache; rendreTaches();
+    toast(`Tâche « ${E.taches.find((t) => t.id === p.tache)?.nom} » reprise`);
   });
   svg.addEventListener('pointerleave', () => { survol(null); $('infobulle').hidden = true; });
 
@@ -937,10 +970,11 @@ async function exporter() {
     for (const p of liste) {
       const c = hexa(couleurDe(p.tache));
       for (const poly of p.polys) {
-        pg.drawSvgPath(d(poly, true), { x: mx, y: my + mh, color: c, opacity: 0.4 });
+        const st = statutDe(p.tache);
+        pg.drawSvgPath(d(poly, true), { x: mx, y: my + mh, color: c, opacity: st === 'fini' ? 0.4 : st === 'prod' ? 0.25 : 0.1 });
         // bord sans les coupures des trous (meme retournement de y que d())
         const plie = Array.from(poly, (v, k) => (k % 2 ? my + mh - v : v - mx));
-        pg.drawSvgPath(bordSansCoupures(plie), { x: mx, y: my + mh, borderColor: c, borderWidth: 0.5, borderOpacity: 0.8 });
+        pg.drawSvgPath(bordSansCoupures(plie), { x: mx, y: my + mh, borderColor: c, borderWidth: st === 'fini' ? 0.5 : 1.2, borderOpacity: 0.9, ...(st === 'prod' ? { borderDashArray: [3, 2] } : {}) });
       }
       for (const tr of p.traits) {
         pg.drawSvgPath(d(tr, false), {
@@ -952,13 +986,13 @@ async function exporter() {
     // legende des taches presentes sur la page, en haut a gauche
     const ids = [...new Set(liste.map((p) => p.tache))];
     const taches = E.taches.filter((t) => ids.includes(t.id));
-    const lh = 13, larg = 14 + Math.max(...taches.map((t) => police.widthOfTextAtSize(t.nom, 9))) + 30;
+    const lh = 13, larg = 14 + Math.max(...taches.map((t) => police.widthOfTextAtSize(`${t.nom} (${STATUTS[t.statut || 'lancer'].toLowerCase()})`, 9))) + 30;
     const top = my + mh - 12;
     pg.drawRectangle({ x: mx + 10, y: top - lh * taches.length - 8, width: larg, height: lh * taches.length + 8, color: rgb(1, 1, 1), opacity: 0.9, borderColor: rgb(0.3, 0.3, 0.3), borderWidth: 0.5 });
     taches.forEach((t, k) => {
       const y = top - 6 - lh * (k + 1) + 3;
       pg.drawRectangle({ x: mx + 16, y, width: 9, height: 9, color: hexa(t.couleur), opacity: 0.7 });
-      pg.drawText(t.nom, { x: mx + 30, y: y + 1.5, size: 9, font: police, color: rgb(0.1, 0.1, 0.1) });
+      pg.drawText(`${t.nom} (${STATUTS[t.statut || 'lancer'].toLowerCase()})`, { x: mx + 30, y: y + 1.5, size: 9, font: police, color: rgb(0.1, 0.1, 0.1) });
     });
   }
   const out = await pdf.save();

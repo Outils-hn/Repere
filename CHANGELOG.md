@@ -1,5 +1,9 @@
 # Journal des versions — Repère
 
+## 1.6 — 9 décembre 2026
+- Nouveauté : statut par tâche (à lancer, en production, terminée), un clic sur l'étiquette pour avancer. Les pièces passent du contour au hachuré puis au plein, à l'écran comme dans l'export.
+- Nouveauté : pipette, un clic droit sur une pièce reprend sa tâche (en mode « Ce qui reste », le clic droit ignore toujours une zone).
+
 ## 1.5 — 9 décembre 2026
 - Nouveauté : une pièce coloriée est verrouillée, aucune autre couleur ne passe par-dessus.
 - Clic sur une pièce coloriée : rien ne change. Alt+clic la passe dans la tâche active.
