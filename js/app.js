@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '1.8';
+const VERSION = '1.9';
 const COULEURS = ['#E8590C', '#2B8A3E', '#1971C2', '#E03131', '#9C36B5', '#F08C00', '#0C8599', '#5C940D', '#C2255C', '#495057'];
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -184,13 +184,12 @@ function isoler(id) {
 function rendreAvance() {
   majZonesBlanches();
   const n = E.nbPages || 0, v = E.vues.length;
-  $('barrePages').style.width = n ? `${(100 * v) / n}%` : '0';
-  $('txtPages').textContent = n ? (v === n ? 'Plan entièrement vérifié ✓' : `${v} / ${n} page${n > 1 ? 's' : ''} vérifiée${v > 1 ? 's' : ''}`) : '—';
+  $('txtPages').textContent = n ? (v === n ? 'Tout vérifié ✓' : `${v} / ${n} page${n > 1 ? 's' : ''} vérifiée${v > 1 ? 's' : ''}`) : '—';
   const b = $('btnPageVue');
   b.disabled = !E.doc;
   const vue = E.vues.includes(E.page);
   b.classList.toggle('fait', vue);
-  b.textContent = vue ? 'Page vérifiée ✓' : 'Marquer la page comme vérifiée';
+  b.textContent = vue ? 'Vérifiée ✓' : 'Page vérifiée';
 }
 function basculerPageVue() {
   if (!E.doc) return;
@@ -448,12 +447,12 @@ function couvre(p, x, y) {
 function majZonesBlanches() {
   const el = $('txtReste');
   const info = E.pages.get(E.page);
-  if (!info || !info.regions) { el.textContent = E.doc ? 'Analyse du plan…' : '—'; $('nbReste').textContent = '–'; $('barreSurface').style.width = '0'; return; }
+  if (!info || !info.regions) { el.textContent = E.doc ? 'Analyse du plan…' : ''; $('nbReste').textContent = '–'; $('barreSurface').style.width = '0'; return; }
   const z = zonesBlanches(info), n = z.length;
   const pc = z.part * 100;
   $('nbReste').textContent = pc > 0 && pc < 1 ? '< 1 %' : `${Math.floor(pc)} %`;
   $('barreSurface').style.width = `${z.part * 100}%`;
-  el.textContent = n === 0 ? 'Rien d\'oublié sur cette page ✓' : 'Clique sur « Ce qui reste » pour voir les oublis en rouge.';
+  el.textContent = n === 0 ? '· rien d\'oublié ✓' : '';
 }
 function dessinerReste() {
   const g = $('gReste');
@@ -1137,9 +1136,11 @@ function toast(msg) {
 }
 function choisirOutil(o) {
   E.outil = o; trace = null; majTrace(); survol(null);
-  document.querySelectorAll('.outil').forEach((b) => b.classList.toggle('actif', b.dataset.outil === o));
+  document.querySelectorAll('.outil[data-outil]').forEach((b) => b.classList.toggle('actif', b.dataset.outil === o));
   $('feuille').classList.toggle('gomme', o === 'gomme');
   $('groupeEp').hidden = o !== 'surligneur';
+  $('btnFormes').classList.toggle('contient', o === 'poly' || o === 'rect');
+  $('menuFormes').hidden = true;
 }
 function majBoutons() {
   $('btnAnnuler').disabled = !E.histo.length;
@@ -1156,6 +1157,7 @@ function changerPage(n) {
 
 function brancherClavier() {
   document.addEventListener('keydown', (ev) => {
+    if (document.querySelector('dialog[open]')) return; // fenetre ouverte : pas de raccourcis
     if (ev.target.closest('input')) { if (ev.key === 'Escape') ev.target.blur(); return; }
     const k = ev.key.toLowerCase();
     if (ev.code === 'Space') { if (!espace) { espace = true; $('scroll').classList.add('main'); } ev.preventDefault(); return; }
@@ -1177,7 +1179,8 @@ function brancherClavier() {
     else if (k === '0') ajusterZoom();
     else if (k === 'pagedown') changerPage(E.page + 1);
     else if (k === 'pageup') changerPage(E.page - 1);
-    else if (k === 'escape') { trace = null; majTrace(); }
+    else if (k === 'escape') { trace = null; majTrace(); $('menuFormes').hidden = true; }
+    else if (k === '?') $('dlgAide').showModal();
     else if (k === 'enter' && trace?.genre === 'poly') { forcer = ev.altKey; finirPoly(); }
     else if (/^[1-9]$/.test(k) && E.taches[+k - 1]) { E.tacheActive = E.taches[+k - 1].id; rendreTaches(); }
   });
@@ -1195,13 +1198,17 @@ function brancherInterface() {
     statuts.push({ id: uid(), nom }); sauverStatuts(); rendreStatuts(); rendreTaches();
     $('nomStatut').value = ''; $('nomStatut').blur();
   });
+  $('btnStatuts').addEventListener('click', () => $('dlgStatuts').showModal());
+  $('btnAide').addEventListener('click', () => $('dlgAide').showModal());
+  $('btnFormes').addEventListener('click', (e) => { e.stopPropagation(); $('menuFormes').hidden = !$('menuFormes').hidden; });
+  document.addEventListener('click', (e) => { if (!e.target.closest('.menu-formes')) $('menuFormes').hidden = true; });
   $('btnReprise').addEventListener('click', () => reprendre($('selReprise').value));
   $('btnRepriseNon').addEventListener('click', () => { $('reprise').hidden = true; });
   $('btnToutValider').addEventListener('click', () => {
     memoriser(); E.pieces.forEach((p) => delete p.verif); apresChangement(); toast('Toutes les pièces sont validées.');
   });
   $('formTache').addEventListener('submit', (e) => { e.preventDefault(); ajouterTache($('nomTache').value.trim()); $('nomTache').value = ''; $('nomTache').blur(); });
-  document.querySelectorAll('.outil').forEach((b) => b.addEventListener('click', () => choisirOutil(b.dataset.outil)));
+  document.querySelectorAll('.outil[data-outil]').forEach((b) => b.addEventListener('click', () => choisirOutil(b.dataset.outil)));
   $('btnAnnuler').addEventListener('click', annuler);
   $('btnRetablir').addEventListener('click', retablir);
   $('btnMasquer').addEventListener('click', () => { E.masque = !E.masque; $('feuille').classList.toggle('masque', E.masque); majBoutons(); });

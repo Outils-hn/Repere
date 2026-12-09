@@ -190,3 +190,24 @@ kbd {
 .statut-ligne .statut input { width: 90px; border: none; background: transparent; font: inherit; color: inherit; outline: none; }
 .statut-ligne .suppr { border: none; background: none; cursor: pointer; color: var(--gris); padding: 0 2px; font-size: 14px; visibility: hidden; }
 .statut-ligne:hover .suppr { visibility: visible; }
+
+/* 1.9 : ecran simplifie */
+.titre-ligne { display: flex; align-items: center; justify-content: space-between; }
+.mini { border: 1px solid var(--filet); background: none; border-radius: 99px; font: 500 10px/1 Geist, sans-serif; padding: 3px 8px; color: var(--gris); cursor: pointer; text-transform: none; letter-spacing: 0; }
+.mini:hover { color: var(--encre); border-color: var(--encre); }
+.avance .chiffre { margin-bottom: 8px; }
+.pages-ligne { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.pages-ligne .btn { padding: 5px 10px; font-size: 12px; }
+#btnPageVue.fait { background: #15803D; color: #fff; border-color: #15803D; }
+.menu-formes { position: relative; }
+.menu-formes .menu { position: absolute; top: 34px; left: 0; z-index: 20; background: var(--papier); border: 1px solid var(--filet); border-radius: 8px; padding: 4px; box-shadow: 0 8px 24px rgb(0 0 0 / .12); display: flex; flex-direction: column; min-width: 150px; }
+.menu-formes .menu .outil { text-align: left; display: flex; justify-content: space-between; align-items: center; }
+#btnFormes.contient { background: var(--encre); color: var(--papier); }
+.lien { border: none; background: none; padding: 0; font: inherit; color: inherit; text-decoration: underline; cursor: pointer; }
+.fenetre { border: 1px solid var(--filet); border-radius: 12px; padding: 20px 22px; width: 360px; background: var(--papier); color: var(--encre); box-shadow: 0 20px 60px rgb(0 0 0 / .25); }
+.fenetre.large { width: 620px; }
+.fenetre::backdrop { background: rgb(20 20 20 / .35); }
+.fenetre h2 { margin: 0 0 8px; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+.fenetre .ajout { margin: 8px 0 14px; }
+.aide { margin: 0 0 14px; padding-left: 18px; font-size: 13.5px; line-height: 1.6; }
+.raccourcis-tous { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--gris); margin-bottom: 16px; }

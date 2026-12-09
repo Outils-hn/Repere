@@ -1,5 +1,8 @@
 # Journal des versions — Repère
 
+## 1.9 — 9 décembre 2026
+- Nouveauté : écran simplifié. L'aide et la liste complète des raccourcis passent dans une fenêtre (« Aide et raccourcis » en bas, ou touche ?), la liste des statuts s'ouvre avec le bouton « Statuts », l'avancement tient en trois lignes, et Polygone / Rectangle sont rangés dans le menu « Formes ».
+
 ## 1.8 — 9 décembre 2026
 - Les couleurs restent toujours pleines, quel que soit le statut : mieux visibles sur le plan.
 - Nouveauté : statuts personnalisables (section « Statuts des tâches ») : ajouter, renommer (double-clic), supprimer. La liste est commune à tous les plans.

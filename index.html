@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repère · Synoptique des plans</title>
   <meta name="description" content="Colorier les pièces d'un plan PDF par tâche, sans réimprimer.">
-  <link rel="stylesheet" href="css/style.css?v=1.8">
+  <link rel="stylesheet" href="css/style.css?v=1.9">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23C026D3'/%3E%3Cpath d='M9 22l5-12 4 8 2-4 3 8' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -42,7 +42,7 @@
         <button class="btn large" id="btnToutValider">Tout est bon</button>
       </section>
       <section>
-        <h2>Tâches</h2>
+        <h2 class="titre-ligne">Tâches <button class="mini" id="btnStatuts" title="Modifier la liste des statuts">Statuts</button></h2>
         <ul id="listeTaches" class="taches"></ul>
         <form id="formTache" class="ajout">
           <input id="nomTache" type="text" placeholder="Nouvelle tâche…" maxlength="40" autocomplete="off">
@@ -50,39 +50,16 @@
         </form>
       </section>
 
-      <details class="statuts">
-        <summary>Statuts des tâches</summary>
-        <ul id="listeStatuts" class="liste-statuts"></ul>
-        <form id="formStatut" class="ajout">
-          <input id="nomStatut" type="text" placeholder="Nouveau statut…" maxlength="24" autocomplete="off">
-          <button class="btn" type="submit">Ajouter</button>
-        </form>
-        <p class="petit">Clic sur l'étiquette d'une tâche pour passer au statut suivant. Double-clic ici pour renommer.</p>
-      </details>
 
       <section>
         <h2>Avancement</h2>
         <div class="avance">
-          <div class="chiffre"><span id="nbReste">–</span> de la page colorié</div>
+          <div class="chiffre"><span id="nbReste">–</span> colorié <span class="petit-lib" id="txtReste"></span></div>
           <div class="barre"><div id="barreSurface"></div></div>
-          <div class="petit" id="txtReste">—</div>
-          <div class="barre fine"><div id="barrePages"></div></div>
-          <div class="petit" id="txtPages">—</div>
-          <button class="btn large" id="btnPageVue" disabled title="Marquer la page comme vérifiée (V)">Page vérifiée</button>
+          <div class="pages-ligne"><span class="petit-lib" id="txtPages">—</span><button class="btn" id="btnPageVue" disabled title="Marquer la page comme vérifiée (V)">Page vérifiée</button></div>
         </div>
       </section>
 
-      <section class="aide-court">
-        <h2>Comment faire</h2>
-        <ol>
-          <li>Choisis une tâche.</li>
-          <li><b>Clic</b> dans une pièce pour la colorier (<b>Maj+clic</b> pour ajouter une zone à la même pièce).</li>
-          <li>Une pièce coloriée est verrouillée : <b>Alt+clic</b> pour la changer de tâche, <b>clic droit</b> pour reprendre sa tâche.</li>
-          <li>Statut d'une tâche : clic sur l'étiquette à côté de son nom. La liste des statuts se modifie sous les tâches.</li>
-          <li><b>Surligneur</b> ou <b>lasso</b> pour les vis et petites pièces.</li>
-          <li><b>Ce qui reste</b> montre en rouge ce qui n'est pas encore colorié.</li>
-        </ol>
-      </section>
     </aside>
 
     <main class="zone">
@@ -91,9 +68,14 @@
           <button class="outil actif" data-outil="forme" title="Clic dans une pièce (F)">Pièce</button>
           <button class="outil" data-outil="surligneur" title="Surligneur : trait libre, remplit les pièces qu'il recouvre, Maj = trait droit, Alt = trait brut (S)">Surligneur</button>
           <button class="outil" data-outil="lasso" title="Entourer plusieurs pièces (L)">Lasso</button>
-          <button class="outil" data-outil="poly" title="Polygone : clics aux angles, double-clic pour finir (P)">Polygone</button>
-          <button class="outil" data-outil="rect" title="Rectangle (R)">Rectangle</button>
           <button class="outil" data-outil="gomme" title="Gomme : glisser pour effacer (G)">Gomme</button>
+          <div class="menu-formes">
+            <button class="outil" id="btnFormes" title="Polygone et rectangle">Formes ▾</button>
+            <div class="menu" id="menuFormes" hidden>
+              <button class="outil" data-outil="poly" title="Clics aux angles, double-clic pour finir (P)">Polygone <kbd>P</kbd></button>
+              <button class="outil" data-outil="rect" title="Rectangle (R)">Rectangle <kbd>R</kbd></button>
+            </div>
+          </div>
         </div>
         <div class="groupe epaisseur" id="groupeEp" hidden>
           <span class="petit-lib">Taille</span>
@@ -141,15 +123,43 @@
 
   <footer class="pied">
     <div class="raccourcis">
-      <span><kbd>F</kbd> Pièce</span><span><kbd>S</kbd> Surligneur</span><span><kbd>[</kbd> <kbd>]</kbd> Taille</span><span><kbd>Maj</kbd> Trait droit</span>
-      <span><kbd>L</kbd> Lasso</span><span><kbd>P</kbd> Polygone</span><span><kbd>R</kbd> Rectangle</span><span><kbd>G</kbd> Gomme</span>
-      <span><kbd>1</kbd>–<kbd>9</kbd> Tâche</span><span><kbd>I</kbd> Isoler</span><span><kbd>X</kbd> Ce qui reste</span>
-      <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> Annuler</span><span><kbd>H</kbd> Masquer</span>
-      <span><kbd>Ctrl</kbd>+molette Zoom</span><span><kbd>Espace</kbd>+glisser Déplacer</span><span><kbd>V</kbd> Page vérifiée</span><span><kbd>Alt</kbd>+clic Changer de tâche</span><span>Clic droit Pipette</span>
+      <span><kbd>F</kbd> Pièce</span><span><kbd>S</kbd> Surligneur</span><span><kbd>L</kbd> Lasso</span><span><kbd>G</kbd> Gomme</span>
+      <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> Annuler</span><span><kbd>X</kbd> Ce qui reste</span><span><kbd>Alt</kbd>+clic Changer de tâche</span><span>Clic droit Pipette</span><span><kbd>Espace</kbd>+glisser Déplacer</span>
+      <button class="lien" id="btnAide" title="Tous les gestes et raccourcis (?)">Aide et raccourcis</button>
     </div>
-    <div class="info">Repère <span id="version">v1.8</span> · <a href="CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> · 2026 · Hugo N.</div>
+    <div class="info">Repère <span id="version">v1.9</span> · <a href="CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> · 2026 · Hugo N.</div>
   </footer>
 
-  <script type="module" src="js/app.js?v=1.8"></script>
+  <dialog id="dlgStatuts" class="fenetre">
+    <h2>Statuts des tâches</h2>
+    <p class="petit">Clic sur l'étiquette d'une tâche pour passer au statut suivant. Double-clic ici pour renommer. La liste sert pour tous les plans.</p>
+    <ul id="listeStatuts" class="liste-statuts"></ul>
+    <form id="formStatut" class="ajout">
+      <input id="nomStatut" type="text" placeholder="Nouveau statut…" maxlength="24" autocomplete="off">
+      <button class="btn" type="submit">Ajouter</button>
+    </form>
+    <form method="dialog"><button class="btn large">Fermer</button></form>
+  </dialog>
+  <dialog id="dlgAide" class="fenetre large">
+    <h2>Aide</h2>
+    <ol class="aide">
+      <li>Choisis une tâche (ou touche <kbd>1</kbd>–<kbd>9</kbd>).</li>
+      <li><b>Clic</b> dans une pièce pour la colorier, <b>Maj+clic</b> pour ajouter une zone à la même pièce.</li>
+      <li><b>Surligneur</b> ou <b>lasso</b> pour les vis et petites pièces ; <b>Formes</b> pour un polygone ou un rectangle libre.</li>
+      <li>Une pièce coloriée est verrouillée : <b>Alt+clic</b> pour la changer de tâche, <b>clic droit</b> pour reprendre sa tâche.</li>
+      <li><b>Ce qui reste</b> montre en rouge ce qui n'est pas encore colorié (clic droit pour ignorer une zone, ex. le cartouche).</li>
+      <li>Statut d'une tâche : clic sur son étiquette. Liste modifiable avec le bouton « Statuts ».</li>
+    </ol>
+    <div class="raccourcis-tous">
+      <span><kbd>F</kbd> Pièce</span><span><kbd>S</kbd> Surligneur</span><span><kbd>[</kbd> <kbd>]</kbd> Taille du surligneur</span><span><kbd>Maj</kbd> Trait droit</span><span><kbd>Alt</kbd> Trait brut</span>
+      <span><kbd>L</kbd> Lasso</span><span><kbd>P</kbd> Polygone</span><span><kbd>R</kbd> Rectangle</span><span><kbd>G</kbd> Gomme</span>
+      <span><kbd>1</kbd>–<kbd>9</kbd> Tâche</span><span><kbd>I</kbd> Isoler la tâche</span><span><kbd>X</kbd> Ce qui reste</span><span><kbd>H</kbd> Masquer les couleurs</span>
+      <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> Annuler</span><span><kbd>Ctrl</kbd>+<kbd>Y</kbd> Rétablir</span><span><kbd>V</kbd> Page vérifiée</span><span><kbd>PgUp</kbd> <kbd>PgDn</kbd> Pages</span>
+      <span><kbd>Ctrl</kbd>+molette Zoom</span><span><kbd>0</kbd> Ajuster</span><span><kbd>Espace</kbd>+glisser Déplacer</span><span><kbd>E</kbd> Exporter</span><span><kbd>O</kbd> Ouvrir</span><span><kbd>?</kbd> Aide</span>
+    </div>
+    <form method="dialog"><button class="btn large">Fermer</button></form>
+  </dialog>
+
+  <script type="module" src="js/app.js?v=1.9"></script>
 </body>
 </html>
