@@ -2,12 +2,12 @@
 
 ## 1.1 — 9 décembre 2026
 - Nouveauté : surligneur à main levée et mode « Ce qui reste » qui montre en rouge ce qui n'est pas encore colorié.
-- Surligneur : taille réglable (curseur ou touches [ et ]), Maj pour un trait droit.
+- Surligneur : taille réglable à la molette (ou curseur), Maj pour un trait droit.
 - Lasso : les têtes de vis et petites zones fermées sont maintenant remplies.
 - Ce qui reste : clic droit sur une zone rouge pour l'ignorer (cartouche, vide…).
 - Isoler une tâche (bouton cible ou touche I) : ses pièces ressortent, les autres s'estompent.
 - Maj+clic : ajoute une zone à la même pièce (une tôle coupée en plusieurs zones = une pièce).
-- Le compteur de pièces est remplacé par la part de la page coloriée et le nombre de zones encore blanches.
+- Le compteur de pièces est remplacé par la part de la page coloriée.
 - Les lignes cachées (pointillés) ne coupent plus les pièces.
 
 ## 1.0 — 9 décembre 2026

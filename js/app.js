@@ -367,7 +367,7 @@ function majZonesBlanches() {
   const z = zonesBlanches(info), n = z.length;
   $('nbReste').textContent = `${Math.floor(z.part * 100)} %`;
   $('barreSurface').style.width = `${z.part * 100}%`;
-  el.textContent = n === 0 ? 'Rien d\'oublié sur cette page ✓' : `${n} zone${n > 1 ? 's' : ''} encore blanche${n > 1 ? 's' : ''} (hors petits détails)`;
+  el.textContent = n === 0 ? 'Rien d\'oublié sur cette page ✓' : 'Clique sur « Ce qui reste » pour voir les oublis en rouge.';
 }
 function dessinerReste() {
   const g = $('gReste');
@@ -641,7 +641,15 @@ function brancherSouris() {
 
   // zoom a la molette (Ctrl) ; sinon defilement normal
   sc.addEventListener('wheel', (ev) => {
-    if (!E.doc || !(ev.ctrlKey || ev.metaKey)) return;
+    if (!E.doc) return;
+    // surligneur : la molette regle la taille du pinceau
+    if (E.outil === 'surligneur' && !(ev.ctrlKey || ev.metaKey)) {
+      ev.preventDefault();
+      changerEpaisseur(E.epaisseur * (ev.deltaY < 0 ? 1.15 : 1 / 1.15));
+      const [x, y] = versPdf(ev); apercuPinceau(x, y);
+      return;
+    }
+    if (!(ev.ctrlKey || ev.metaKey)) return;
     ev.preventDefault();
     zoomer(ev.deltaY < 0 ? 1.15 : 1 / 1.15, { x: ev.clientX, y: ev.clientY });
   }, { passive: false });
