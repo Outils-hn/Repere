@@ -225,3 +225,10 @@ kbd {
 .interrupteur { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; margin: 6px 0 2px; cursor: pointer; }
 body.sans-statut .tache .statut { display: none; }
 body.sans-statut #dlgStatuts .liste-statuts, body.sans-statut #formStatut, body.sans-statut #dlgStatuts .petit + .petit { opacity: .35; pointer-events: none; }
+
+/* Partage avec l'equipe */
+.etat-sync { font-size: 11px; margin-left: 8px; padding: 2px 8px; border-radius: 99px; color: var(--gris); }
+.etat-sync:empty { display: none; }
+.etat-sync.ok { color: #15803D; background: rgb(21 128 61 / .08); }
+.etat-sync.envoi { color: var(--gris); }
+.etat-sync.horsLigne, .etat-sync.local { color: #B45309; background: rgb(180 83 9 / .08); }
