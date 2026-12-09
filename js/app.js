@@ -1,11 +1,11 @@
 // Repere - application principale
 import * as pdfjs from '../lib/pdf.min.mjs';
 import { extraireFormes, formesDansLasso, dedans, aire, nomCalque } from './formes.js';
-import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsInterieurs } from './regions.js';
+import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsInterieurs, couvertureTrait } from './regions.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '1.1';
+const VERSION = '1.2';
 const COULEURS = ['#E8590C', '#2B8A3E', '#1971C2', '#E03131', '#9C36B5', '#F08C00', '#0C8599', '#5C940D', '#C2255C', '#495057'];
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -365,7 +365,8 @@ function majZonesBlanches() {
   const info = E.pages.get(E.page);
   if (!info || !info.regions) { el.textContent = E.doc ? 'Analyse du plan…' : '—'; $('nbReste').textContent = '–'; $('barreSurface').style.width = '0'; return; }
   const z = zonesBlanches(info), n = z.length;
-  $('nbReste').textContent = `${Math.floor(z.part * 100)} %`;
+  const pc = z.part * 100;
+  $('nbReste').textContent = pc > 0 && pc < 1 ? '< 1 %' : `${Math.floor(pc)} %`;
   $('barreSurface').style.width = `${z.part * 100}%`;
   el.textContent = n === 0 ? 'Rien d\'oublié sur cette page ✓' : 'Clique sur « Ce qui reste » pour voir les oublis en rouge.';
 }
@@ -574,6 +575,12 @@ function brancherSouris() {
     }
     if (ev.button !== 0) return;
     const [x, y] = versPdf(ev);
+    if (E.outil === 'gomme') {
+      trace = { genre: 'gomme', efface: false };
+      svg.setPointerCapture(ev.pointerId);
+      gommerA(x, y);
+      return;
+    }
     if (E.outil === 'surligneur') {
       trace = { genre: 'surligneur', pts: [x, y, x, y], ep: E.epaisseur / (E.base * E.zoom) };
       svg.setPointerCapture(ev.pointerId); survol(null);
@@ -596,6 +603,7 @@ function brancherSouris() {
     if (!E.doc) return;
     const [x, y] = versPdf(ev);
     if (trace) {
+      if (trace.genre === 'gomme') { gommerA(x, y); survolerA(x, y, ev); return; }
       if (trace.genre === 'surligneur' && ev.buttons & 1) {
         if (ev.shiftKey) {
           // Maj : trait droit, avec des crans tous les 15 degres (0, 45, 90...)
@@ -624,9 +632,14 @@ function brancherSouris() {
       if (ev.button === 0 && !trace) clicSimple(ev);
       return;
     }
+    if (trace.genre === 'gomme') {
+      const t = trace; trace = null;
+      if (t.efface) apresChangement();
+      return;
+    }
     if (trace.genre === 'surligneur') {
       const t = trace; trace = null; majTrace();
-      ajouterPiece({ genre: 'surligneur', polys: [], traits: [lisser(t.pts, t.ep / 8)], ep: t.ep });
+      ajouterPiece(surlignageIntelligent(lisser(t.pts, t.ep / 8), t.ep, ev.altKey));
     } else if (trace.genre === 'lasso') { const p = trace.pts; trace = null; majTrace(); if (p.length >= 6) finirLasso(p); else clicSimple(ev); }
     else if (trace.genre === 'rect') {
       const t = trace; trace = null; majTrace();
@@ -652,6 +665,37 @@ function brancherSouris() {
     ev.preventDefault();
     zoomer(ev.deltaY < 0 ? 1.15 : 1 / 1.15, { x: ev.clientX, y: ev.clientY });
   }, { passive: false });
+}
+
+// Gomme : efface tout ce qu'on touche en glissant (un seul "annuler" pour le geste)
+function gommerA(x, y) {
+  const p = pieceSous(x, y);
+  if (!p) return;
+  if (!trace.efface) { memoriser(); trace.efface = true; }
+  E.pieces = E.pieces.filter((q) => q !== p);
+  dessinerPieces();
+}
+
+// Surligneur intelligent : les zones fermees que le trait recouvre en bonne partie
+// sont remplies proprement ; le reste du trait est garde tel quel. Alt = trait brut.
+function surlignageIntelligent(pts, ep, brut) {
+  const base = { genre: 'surligneur', polys: [], traits: [pts], ep };
+  const info = E.pages.get(E.page);
+  if (brut || !info) return base;
+  const R = regionsDe(info);
+  const { parZone, total } = couvertureTrait(R, pts, ep);
+  if (!total) return base;
+  const polys = [];
+  let pris = 0;
+  for (const [l, n] of parZone) {
+    if (!R.infos[l].ok) continue;
+    // la moitie de la zone est sous le trait : c'est elle qu'on voulait colorier
+    if (n / R.infos[l].aire >= 0.5) { polys.push(contourZone(R, l)); pris += n; }
+  }
+  if (!polys.length) return base;
+  // si une bonne part du trait deborde hors des zones remplies, on garde aussi le trait
+  const garderTrait = total - pris > total * 0.3;
+  return { genre: 'surligneur', polys, traits: garderTrait ? [pts] : [], ep: garderTrait ? ep : undefined };
 }
 
 // Rond sous la souris : montre la taille du surligneur
@@ -711,10 +755,7 @@ function finirPoly() {
 function clicSimple(ev) {
   const [x, y] = versPdf(ev);
   const existante = pieceSous(x, y);
-  if (E.outil === 'gomme') {
-    if (existante) { memoriser(); E.pieces = E.pieces.filter((p) => p !== existante); apresChangement(); survol(null); }
-    return;
-  }
+  if (E.outil === 'gomme') return; // gere par glisser (gommerA)
   if (E.outil !== 'forme' && E.outil !== 'lasso') return;
   const cible = cibleClic(x, y);
   // clic sur une piece deja coloriee : on la passe dans la tache active
@@ -901,9 +942,21 @@ function brancherInterface() {
   $('curseurEp').addEventListener('input', (e) => changerEpaisseur(+e.target.value));
   // glisser-deposer d'un PDF
   const zone = $('scroll'), vide = $('vide');
-  zone.addEventListener('dragover', (e) => { e.preventDefault(); vide.classList.add('survol'); });
-  zone.addEventListener('dragleave', () => vide.classList.remove('survol'));
-  zone.addEventListener('drop', (e) => { e.preventDefault(); vide.classList.remove('survol'); ouvrir(e.dataTransfer.files[0]); });
+  // ecoute sur toute la fenetre : sinon, lache a cote de la zone, le navigateur ouvre le PDF lui-meme
+  let compteDrag = 0;
+  const estFichier = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+  window.addEventListener('dragenter', (e) => { if (!estFichier(e)) return; e.preventDefault(); compteDrag++; vide.classList.add('survol'); zone.classList.add('depot'); });
+  window.addEventListener('dragover', (e) => { if (!estFichier(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; });
+  window.addEventListener('dragleave', (e) => {
+    if (!estFichier(e)) return;
+    if (--compteDrag <= 0) { compteDrag = 0; vide.classList.remove('survol'); zone.classList.remove('depot'); }
+  });
+  window.addEventListener('drop', (e) => {
+    if (!estFichier(e)) return;
+    e.preventDefault(); compteDrag = 0; vide.classList.remove('survol'); zone.classList.remove('depot');
+    const f = [...e.dataTransfer.files].find((x) => /pdf$/i.test(x.type || x.name)) || e.dataTransfer.files[0];
+    if (f) ouvrir(f);
+  });
   window.addEventListener('resize', () => { if (E.doc) appliquerZoom(); });
   $('version').textContent = 'v' + VERSION;
 }

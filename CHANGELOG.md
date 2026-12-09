@@ -1,5 +1,11 @@
 # Journal des versions — Repère
 
+## 1.2 — 9 décembre 2026
+- Nouveauté : le surligneur remplit proprement les pièces qu'il recouvre, et la gomme efface en glissant.
+- Surligneur : une pièce recouverte au moins à moitié est remplie entièrement, bord à bord ; ailleurs le trait reste tel quel. Alt = trait brut.
+- Gomme : glisser pour effacer tout ce qu'on touche, un seul « annuler » pour tout le geste ; curseur gomme.
+- Glisser-déposer d'un PDF corrigé (fonctionne partout dans la fenêtre, même avec un plan déjà ouvert).
+
 ## 1.1 — 9 décembre 2026
 - Nouveauté : surligneur à main levée et mode « Ce qui reste » qui montre en rouge ce qui n'est pas encore colorié.
 - Surligneur : taille réglable (curseur ou touches [ et ]), Maj pour un trait droit avec des crans tous les 15°.
