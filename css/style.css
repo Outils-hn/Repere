@@ -69,7 +69,11 @@ kbd {
 .tache .libelle { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tache .libelle input { width: 100%; border: none; border-bottom: 1px solid var(--encre); background: transparent; padding: 0; outline: none; }
 .tache .num { font-family: "Geist Mono", monospace; font-size: 11px; color: var(--gris); }
-.tache .compte { font-family: "Geist Mono", monospace; font-size: 12px; min-width: 22px; text-align: right; }
+.tache .isoler { border: none; background: none; cursor: pointer; color: var(--gris); padding: 0; width: 18px; height: 18px; display: grid; place-items: center; visibility: hidden; }
+.tache .isoler svg { width: 14px; height: 14px; }
+.tache:hover .isoler, .tache.isolee .isoler { visibility: visible; }
+.tache.isolee .isoler { color: var(--accent); }
+.tache.isolee { box-shadow: inset 3px 0 0 var(--accent); }
 .tache .suppr { border: none; background: none; cursor: pointer; color: var(--gris); padding: 0 2px; visibility: hidden; font-size: 15px; line-height: 1; }
 .tache:hover .suppr { visibility: visible; }
 .tache .suppr:hover { color: #B91C1C; }
@@ -80,9 +84,11 @@ kbd {
 }
 .ajout input:focus { outline: none; border-color: var(--encre); }
 
-.avance .chiffre { font-size: 14px; margin-bottom: 10px; }
-.avance .chiffre span { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin-right: 4px; }
+.avance .chiffre { font-size: 14px; margin-bottom: 10px; line-height: 1.3; }
+#nbReste { font-size: 26px; font-weight: 700; letter-spacing: -0.02em; margin-right: 4px; }
 .barre { height: 6px; background: var(--filet); border-radius: 3px; overflow: hidden; }
+.barre.fine { height: 3px; }
+.barre.fine div { background: var(--encre); }
 .barre div { height: 100%; width: 0; background: var(--accent); transition: width .4s ease; }
 .petit { font-size: 12px; color: var(--gris); margin: 6px 0 10px; line-height: 1.45; }
 .aide-court ol { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; color: var(--gris); }
@@ -95,6 +101,7 @@ kbd {
   border-bottom: 1px solid var(--filet); flex-wrap: wrap;
 }
 .groupe { display: flex; align-items: center; gap: 2px; }
+.txt { display: inline-flex; align-items: center; justify-content: center; }
 .outil, .icone, .txt {
   height: 30px; border: 1px solid transparent; background: none; border-radius: var(--rayon);
   cursor: pointer; font-size: 13px; padding: 0 10px;
@@ -102,7 +109,11 @@ kbd {
 .icone { width: 30px; padding: 0; font-size: 16px; display: inline-grid; place-items: center; }
 .icone svg { width: 16px; height: 16px; }
 .txt { min-width: 56px; font-family: "Geist Mono", monospace; font-size: 12px; }
-.pages .txt { cursor: default; }
+.pages .txt, .epaisseur .txt { cursor: default; }
+.epaisseur { gap: 8px; }
+.epaisseur input[type=range] { width: 110px; accent-color: var(--encre); }
+.petit-lib { font-size: 12px; color: var(--gris); }
+.outil.reste.actif { background: #E03131; color: #fff; }
 .outil:hover, .icone:hover:not(:disabled), button.txt:hover { background: var(--carte); }
 .outil.actif { background: var(--encre); color: var(--papier); }
 .icone:disabled { opacity: .3; cursor: default; }

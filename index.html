@@ -7,7 +7,7 @@
   <meta name="description" content="Colorier les pièces d'un plan PDF par tâche, sans réimprimer.">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
-  <link rel="stylesheet" href="css/style.css?v=1.0">
+  <link rel="stylesheet" href="css/style.css?v=1.1">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23C026D3'/%3E%3Cpath d='M9 22l5-12 4 8 2-4 3 8' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -41,8 +41,10 @@
       <section>
         <h2>Avancement</h2>
         <div class="avance">
-          <div class="chiffre"><span id="nbPieces">0</span> pièces coloriées</div>
-          <div class="barre"><div id="barrePages"></div></div>
+          <div class="chiffre"><span id="nbReste">–</span> de la page colorié</div>
+          <div class="barre"><div id="barreSurface"></div></div>
+          <div class="petit" id="txtReste">—</div>
+          <div class="barre fine"><div id="barrePages"></div></div>
           <div class="petit" id="txtPages">—</div>
           <button class="btn large" id="btnPageVue" disabled title="Marquer la page comme vérifiée (V)">Page vérifiée</button>
         </div>
@@ -52,9 +54,9 @@
         <h2>Comment faire</h2>
         <ol>
           <li>Choisis une tâche.</li>
-          <li><b>Clic</b> dans une pièce pour la colorier.</li>
-          <li><b>Lasso</b> autour des vis et petites pièces.</li>
-          <li><b>Polygone</b> pour l'isolant ou ce qui n'est pas fermé.</li>
+          <li><b>Clic</b> dans une pièce pour la colorier (<b>Maj+clic</b> pour ajouter une zone à la même pièce).</li>
+          <li><b>Surligneur</b> ou <b>lasso</b> pour les vis et petites pièces.</li>
+          <li><b>Ce qui reste</b> montre en rouge ce qui n'est pas encore colorié.</li>
         </ol>
       </section>
     </aside>
@@ -63,10 +65,16 @@
       <div class="outils" id="barreOutils">
         <div class="groupe" role="radiogroup" aria-label="Outils">
           <button class="outil actif" data-outil="forme" title="Clic dans une pièce (F)">Pièce</button>
+          <button class="outil" data-outil="surligneur" title="Surligneur : trait libre, Maj pour un trait droit (S)">Surligneur</button>
           <button class="outil" data-outil="lasso" title="Entourer plusieurs pièces (L)">Lasso</button>
           <button class="outil" data-outil="poly" title="Polygone : clics aux angles, double-clic pour finir (P)">Polygone</button>
           <button class="outil" data-outil="rect" title="Rectangle (R)">Rectangle</button>
           <button class="outil" data-outil="gomme" title="Effacer une pièce (G)">Gomme</button>
+        </div>
+        <div class="groupe epaisseur" id="groupeEp" hidden>
+          <span class="petit-lib">Taille</span>
+          <input type="range" id="curseurEp" min="3" max="60" value="12" title="Taille du surligneur ([ et ])">
+          <span class="txt" id="txtEp">12 px</span>
         </div>
         <div class="groupe">
           <button class="icone" id="btnAnnuler" title="Annuler (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></button>
@@ -77,6 +85,9 @@
           <button class="icone" id="btnZoomMoins" title="Zoom arrière (-)">−</button>
           <button class="txt" id="txtZoom" title="Ajuster à l'écran (0)">100 %</button>
           <button class="icone" id="btnZoomPlus" title="Zoom avant (+)">+</button>
+        </div>
+        <div class="groupe">
+          <button class="outil reste" id="btnReste" title="Voir ce qui n'est pas encore colorié (X)">Ce qui reste</button>
         </div>
         <div class="groupe pages" id="groupePages" hidden>
           <button class="icone" id="btnPagePrec" title="Page précédente (PgUp)">‹</button>
@@ -95,7 +106,7 @@
         <div class="feuille" id="feuille" hidden>
           <canvas id="canvas"></canvas>
           <svg id="svg" xmlns="http://www.w3.org/2000/svg">
-            <g id="calque"><g id="gPieces"></g><g id="gSurvol"></g><g id="gTrace"></g></g>
+            <g id="calque"><g id="gPieces"></g><g id="gReste"></g><g id="gSurvol"></g><g id="gTrace"></g></g>
           </svg>
         </div>
       </div>
@@ -106,14 +117,15 @@
 
   <footer class="pied">
     <div class="raccourcis">
-      <span><kbd>F</kbd> Pièce</span><span><kbd>L</kbd> Lasso</span><span><kbd>P</kbd> Polygone</span>
-      <span><kbd>R</kbd> Rectangle</span><span><kbd>G</kbd> Gomme</span><span><kbd>1</kbd>–<kbd>9</kbd> Tâche</span>
+      <span><kbd>F</kbd> Pièce</span><span><kbd>S</kbd> Surligneur</span><span><kbd>[</kbd> <kbd>]</kbd> Taille</span>
+      <span><kbd>L</kbd> Lasso</span><span><kbd>P</kbd> Polygone</span><span><kbd>R</kbd> Rectangle</span><span><kbd>G</kbd> Gomme</span>
+      <span><kbd>1</kbd>–<kbd>9</kbd> Tâche</span><span><kbd>I</kbd> Isoler</span><span><kbd>X</kbd> Ce qui reste</span>
       <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> Annuler</span><span><kbd>H</kbd> Masquer</span>
       <span><kbd>Ctrl</kbd>+molette Zoom</span><span><kbd>Espace</kbd>+glisser Déplacer</span><span><kbd>V</kbd> Page vérifiée</span>
     </div>
-    <div class="info">Repère <span id="version">v1.0</span> · <a href="CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> · 2026 · Hugo N.</div>
+    <div class="info">Repère <span id="version">v1.1</span> · <a href="CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> · 2026 · Hugo N.</div>
   </footer>
 
-  <script type="module" src="js/app.js?v=1.0"></script>
+  <script type="module" src="js/app.js?v=1.1"></script>
 </body>
 </html>

@@ -56,6 +56,7 @@ export function dedans(x, y, pts) {
 export function extraireFormes(ol, OPS, ocNoms = new Map(), aireMax = Infinity) {
   const formes = [];
   let ctm = [1, 0, 0, 1, 0, 0];
+  let tirets = false; // trait en pointilles (lignes cachees, axes)
   const pile = [];
   const calques = []; // pile du contenu marque (calques AutoCAD)
   const DESSIN = new Set([OPS.stroke, OPS.closeStroke, OPS.fill, OPS.eoFill, OPS.fillStroke,
@@ -65,11 +66,12 @@ export function extraireFormes(ol, OPS, ocNoms = new Map(), aireMax = Infinity) 
 
   for (let i = 0; i < ol.fnArray.length; i++) {
     const fn = ol.fnArray[i], a = ol.argsArray[i];
-    if (fn === OPS.save) pile.push(ctm);
-    else if (fn === OPS.restore) ctm = pile.pop() || [1, 0, 0, 1, 0, 0];
+    if (fn === OPS.save) pile.push([ctm, tirets]);
+    else if (fn === OPS.restore) [ctm, tirets] = pile.pop() || [[1, 0, 0, 1, 0, 0], false];
+    else if (fn === OPS.setDash) tirets = !!(a && a[0] && a[0].length && a[0].some((v) => v > 0));
     else if (fn === OPS.transform) ctm = mult(ctm, a);
-    else if (fn === OPS.paintFormXObjectBegin) { pile.push(ctm); if (a && a[0]) ctm = mult(ctm, a[0]); }
-    else if (fn === OPS.paintFormXObjectEnd) ctm = pile.pop() || [1, 0, 0, 1, 0, 0];
+    else if (fn === OPS.paintFormXObjectBegin) { pile.push([ctm, tirets]); if (a && a[0]) ctm = mult(ctm, a[0]); }
+    else if (fn === OPS.paintFormXObjectEnd) [ctm, tirets] = pile.pop() || [[1, 0, 0, 1, 0, 0], false];
     else if (fn === OPS.beginMarkedContentProps) {
       const p = a && a[1];
       calques.push(p && p.type === 'OCG' ? (ocNoms.get(p.id) || '') : (calques[calques.length - 1] || ''));
@@ -86,7 +88,7 @@ export function extraireFormes(ol, OPS, ocNoms = new Map(), aireMax = Infinity) 
         const n = pts.length;
         const d = Math.hypot(pts[0] - pts[n - 2], pts[1] - pts[n - 1]);
         const estFerme = (ferme || fermeForce || REMPLI.has(op) || d < 0.6) && pts.length >= 6;
-        const f = { pts: Float64Array.from(pts), ferme: estFerme, calque, bb: boite(pts) };
+        const f = { pts: Float64Array.from(pts), ferme: estFerme, calque, bb: boite(pts), tirets };
         f.aire = estFerme ? aire(pts) : 0;
         f.cliquable = estFerme && f.aire > 0.5 && f.aire < aireMax && !CALQUES_IGNORES.test(calque);
         formes.push(f);
