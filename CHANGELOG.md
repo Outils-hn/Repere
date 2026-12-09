@@ -1,5 +1,10 @@
 # Journal des versions — Repère
 
+## 1.5 — 9 décembre 2026
+- Nouveauté : une pièce coloriée est verrouillée, aucune autre couleur ne passe par-dessus.
+- Clic sur une pièce coloriée : rien ne change. Alt+clic la passe dans la tâche active.
+- Surligneur et lasso sautent les pièces déjà coloriées ; rectangle et polygone sont refusés s'ils en chevauchent une. Alt pour passer outre.
+
 ## 1.4 — 9 décembre 2026
 - Nouveauté : une pièce avec une découpe, ou une petite pièce posée dans une grande, n'est plus coloriée par-dessus : le trou reste blanc et la petite pièce reste à faire.
 - Correction : les pages tournées (PDF en portrait affiché en paysage) s'affichent droites et les couleurs tombent au bon endroit.

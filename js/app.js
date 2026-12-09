@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '1.4';
+const VERSION = '1.5';
 const COULEURS = ['#E8590C', '#2B8A3E', '#1971C2', '#E03131', '#9C36B5', '#F08C00', '#0C8599', '#5C940D', '#C2255C', '#495057'];
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -541,6 +541,29 @@ function ajouterALaDerniere(cible) {
   apresChangement();
 }
 
+// ---------- Verrou : une piece coloriee ne prend pas une autre couleur ----------
+// (Alt = forcer : Alt+clic change la tache d'une piece, Alt sur les autres outils passe par-dessus)
+let forcer = false; // Alt enfonce pendant le dernier geste
+const piecesPage = () => E.pieces.filter((p) => p.page === E.page);
+// Le point est-il deja colorie ?
+const dejaColorie = (x, y) => piecesPage().some((p) => couvre(p, x, y));
+// Une zone (numero) est-elle deja coloriee ? On teste son point interieur.
+function zoneColoriee(R, l) {
+  const pt = pointsInterieurs(R)[l];
+  return !!pt && dejaColorie(pt[0], pt[1]);
+}
+// Une forme libre (rectangle, polygone) chevauche-t-elle une piece deja coloriee ?
+function chevauche(poly) {
+  for (const p of piecesPage()) {
+    for (const q of p.polys) {
+      for (let i = 0; i < q.length; i += 2) if (dedans(q[i], q[i + 1], poly)) return true;
+      for (let i = 0; i < poly.length; i += 2) if (dedans(poly[i], poly[i + 1], q)) return true;
+    }
+  }
+  return false;
+}
+const toastVerrou = () => toast('Déjà colorié : Alt pour passer par-dessus (Alt+clic pour changer une pièce de tâche).');
+
 // ---------- Outils souris ----------
 let trace = null;      // lasso / polygone / rectangle en cours
 let pan = null, espace = false;
@@ -584,7 +607,14 @@ function finirLasso(poly) {
   const txt = info.textes.filter((t) => dedans((t.bb[0] + t.bb[2]) / 2, (t.bb[1] + t.bb[3]) / 2, poly));
   if (!fs.length && !txt.length) { toast('Aucun trait entièrement dans le lasso.'); return; }
   const polys = [], traits = [];
-  for (const f of fs) (f.ferme ? polys : traits).push(f.pts);
+  let sautees = 0;
+  const libre = (f) => {
+    if (forcer || !f.ferme) return true;
+    const [a, b, c, d] = boiteLasso(f.pts), cx = (a + c) / 2, cy = (b + d) / 2;
+    if (dedans(cx, cy, f.pts) && dejaColorie(cx, cy)) { sautees++; return false; }
+    return true;
+  };
+  for (const f of fs) if (libre(f)) (f.ferme ? polys : traits).push(f.pts);
   // les petites zones fermees dans le lasso (corps de vis, tetes, rondelles) sont remplies
   const R = regionsDe(info), bb = boiteLasso(poly);
   for (let l = 1; l < R.infos.length; l++) {
@@ -594,11 +624,17 @@ function finirLasso(poly) {
     const c = contourZone(R, l);
     const pi = pointsInterieurs(R)[l];
     if (pi && fs.some((f) => f.ferme && dedans(pi[0], pi[1], f.pts))) continue; // deja prise par sa forme
+    if (!forcer && zoneColoriee(R, l)) { sautees++; continue; } // verrou
     let ok = true;
     for (let i = 0; i < c.length && ok; i += 2) ok = dedans(c[i], c[i + 1], poly);
     if (ok) polys.push(c);
   }
-  for (const t of txt) { const [a, b, c, d] = t.bb; polys.push([a, b, c, b, c, d, a, d]); }
+  for (const t of txt) {
+    const [a, b, c, d] = t.bb;
+    if (!forcer && dejaColorie((a + c) / 2, (b + d) / 2)) { sautees++; continue; }
+    polys.push([a, b, c, b, c, d, a, d]);
+  }
+  if (!polys.length && !traits.length) { if (sautees) toastVerrou(); return; }
   ajouterPiece({ genre: 'lasso', polys, traits });
 }
 
@@ -612,6 +648,7 @@ function brancherSouris() {
       sc.classList.add('glisse'); svg.setPointerCapture(ev.pointerId); ev.preventDefault(); return;
     }
     if (ev.button !== 0) return;
+    forcer = ev.altKey;
     ev.preventDefault(); // evite qu'un texte selectionne ailleurs parte en glisser-deposer
     window.getSelection()?.removeAllRanges();
     const [x, y] = versPdf(ev);
@@ -667,6 +704,7 @@ function brancherSouris() {
   });
 
   svg.addEventListener('pointerup', (ev) => {
+    forcer = forcer || ev.altKey;
     if (pan) { pan = null; sc.classList.remove('glisse'); return; }
     if (!trace || ev.button !== 0) {
       if (ev.button === 0 && !trace) clicSimple(ev);
@@ -679,13 +717,16 @@ function brancherSouris() {
     }
     if (trace.genre === 'surligneur') {
       const t = trace; trace = null; majTrace();
-      ajouterPiece(surlignageIntelligent(lisser(t.pts, t.ep / 8), t.ep, ev.altKey));
+      const c = surlignageIntelligent(lisser(t.pts, t.ep / 8), t.ep, ev.altKey);
+      if (c) ajouterPiece(c);
     } else if (trace.genre === 'lasso') { const p = trace.pts; trace = null; majTrace(); if (p.length >= 6) finirLasso(p); else clicSimple(ev); }
     else if (trace.genre === 'rect') {
       const t = trace; trace = null; majTrace();
       if (t.fin && Math.abs(t.fin[0] - t.debut[0]) > tolerance() && Math.abs(t.fin[1] - t.debut[1]) > tolerance()) {
         const [ax, ay] = t.debut, [bx, by] = t.fin;
-        ajouterPiece({ genre: 'rect', polys: [[ax, ay, bx, ay, bx, by, ax, by]], traits: [] });
+        const r = [ax, ay, bx, ay, bx, by, ax, by];
+        if (!forcer && chevauche(r)) toastVerrou();
+        else ajouterPiece({ genre: 'rect', polys: [r], traits: [] });
       } else clicSimple(ev);
     }
   });
@@ -737,12 +778,22 @@ function surlignageIntelligent(pts, ep, brut) {
   const { parZone, total } = couvertureTrait(R, pts, ep);
   if (!total) return base;
   const polys = [];
+  let sautees = 0;
   for (const [l, n] of parZone) {
     if (!R.infos[l].ok) continue;
     // la moitie de la zone est sous le trait : c'est elle qu'on voulait colorier
-    if (n / R.infos[l].aire >= 0.5) polys.push(contourZone(R, l));
+    if (n / R.infos[l].aire < 0.5) continue;
+    if (zoneColoriee(R, l)) { sautees++; continue; } // verrou : deja coloriee
+    polys.push(contourZone(R, l));
   }
-  if (!polys.length) return base;
+  if (!polys.length) {
+    if (sautees) { toastVerrou(); return null; } // tout etait deja colorie : rien a ajouter
+    // trait libre : refuse s'il passe surtout sur des pieces deja coloriees
+    let surColorie = 0;
+    for (let i = 0; i < pts.length; i += 2) if (dejaColorie(pts[i], pts[i + 1])) surColorie++;
+    if (surColorie * 2 > pts.length / 2) { toastVerrou(); return null; }
+    return base;
+  }
   // des zones ont ete remplies : le trait a servi de "pinceau", il disparait
   return { genre: 'surligneur', polys, traits: [] };
 }
@@ -797,7 +848,9 @@ function finirPoly() {
     if (n && Math.hypot(p[i] - pts[n - 2], p[i + 1] - pts[n - 1]) < tolerance() / 2) continue;
     pts.push(p[i], p[i + 1]);
   }
-  if (pts.length >= 6) ajouterPiece({ genre: 'poly', polys: [pts], traits: [] });
+  if (pts.length < 6) return;
+  if (!forcer && chevauche(pts)) { toastVerrou(); return; }
+  ajouterPiece({ genre: 'poly', polys: [pts], traits: [] });
 }
 
 // Clic simple : outil Piece, ou Gomme, ou reaffectation d'une piece existante
@@ -807,8 +860,12 @@ function clicSimple(ev) {
   if (E.outil === 'gomme') return; // gere par glisser (gommerA)
   if (E.outil !== 'forme' && E.outil !== 'lasso') return;
   const cible = cibleClic(x, y);
-  // clic sur une piece deja coloriee : on la passe dans la tache active
-  if (existante && (!cible || cibleDejaPrise(cible, existante))) {
+  // piece deja coloriee : verrouillee. Alt+clic la passe dans la tache active.
+  if (existante) {
+    if (!ev.altKey) {
+      if (existante.tache !== E.tacheActive) toast(`Déjà dans « ${E.taches.find((t) => t.id === existante.tache)?.nom} » : Alt+clic pour la changer de tâche.`);
+      return;
+    }
     if (existante.tache !== E.tacheActive) {
       memoriser(); existante.tache = E.tacheActive; apresChangement();
       toast(`Pièce passée dans « ${E.taches.find((t) => t.id === E.tacheActive)?.nom} »`);
@@ -816,6 +873,8 @@ function clicSimple(ev) {
     return;
   }
   if (!cible) { toast('Pas de pièce fermée ici : utilise le surligneur ou le polygone.'); return; }
+  // zone deja coloriee par une autre piece (ex. sous un rectangle) : verrouillee aussi
+  if (cible.genre === 'forme' && !ev.altKey && zoneColoriee(regionsDe(E.pages.get(E.page)), cible.cle)) { toastVerrou(); return; }
   if (ev.shiftKey) ajouterALaDerniere(cible); else ajouterPiece(cible);
   survol(null);
 }
@@ -970,7 +1029,7 @@ function brancherClavier() {
     else if (k === 'pagedown') changerPage(E.page + 1);
     else if (k === 'pageup') changerPage(E.page - 1);
     else if (k === 'escape') { trace = null; majTrace(); }
-    else if (k === 'enter' && trace?.genre === 'poly') finirPoly();
+    else if (k === 'enter' && trace?.genre === 'poly') { forcer = ev.altKey; finirPoly(); }
     else if (/^[1-9]$/.test(k) && E.taches[+k - 1]) { E.tacheActive = E.taches[+k - 1].id; rendreTaches(); }
   });
   document.addEventListener('keyup', (ev) => {
