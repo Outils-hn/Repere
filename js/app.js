@@ -677,7 +677,7 @@ function gommerA(x, y) {
 }
 
 // Surligneur intelligent : les zones fermees que le trait recouvre en bonne partie
-// sont remplies proprement ; le reste du trait est garde tel quel. Alt = trait brut.
+// sont remplies proprement et le trait s'efface. Si rien n'est fermé, le trait reste. Alt = trait brut.
 function surlignageIntelligent(pts, ep, brut) {
   const base = { genre: 'surligneur', polys: [], traits: [pts], ep };
   const info = E.pages.get(E.page);
@@ -686,16 +686,14 @@ function surlignageIntelligent(pts, ep, brut) {
   const { parZone, total } = couvertureTrait(R, pts, ep);
   if (!total) return base;
   const polys = [];
-  let pris = 0;
   for (const [l, n] of parZone) {
     if (!R.infos[l].ok) continue;
     // la moitie de la zone est sous le trait : c'est elle qu'on voulait colorier
-    if (n / R.infos[l].aire >= 0.5) { polys.push(contourZone(R, l)); pris += n; }
+    if (n / R.infos[l].aire >= 0.5) polys.push(contourZone(R, l));
   }
   if (!polys.length) return base;
-  // si une bonne part du trait deborde hors des zones remplies, on garde aussi le trait
-  const garderTrait = total - pris > total * 0.3;
-  return { genre: 'surligneur', polys, traits: garderTrait ? [pts] : [], ep: garderTrait ? ep : undefined };
+  // des zones ont ete remplies : le trait a servi de "pinceau", il disparait
+  return { genre: 'surligneur', polys, traits: [] };
 }
 
 // Rond sous la souris : montre la taille du surligneur
