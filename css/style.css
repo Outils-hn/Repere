@@ -220,3 +220,8 @@ kbd {
 .leg-ligne + .leg-ligne { margin-top: calc(var(--k) * 6px); }
 .leg-carre { width: calc(var(--k) * 11px); height: calc(var(--k) * 11px); flex-shrink: 0; opacity: .85; }
 .feuille.masque .legende { display: none; }
+
+/* Statuts desactives */
+.interrupteur { display: flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 500; margin: 6px 0 2px; cursor: pointer; }
+body.sans-statut .tache .statut { display: none; }
+body.sans-statut #dlgStatuts .liste-statuts, body.sans-statut #formStatut, body.sans-statut #dlgStatuts .petit + .petit { opacity: .35; pointer-events: none; }
