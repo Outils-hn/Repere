@@ -1,5 +1,9 @@
 # Journal des versions — Repère
 
+## 1.8 — 9 décembre 2026
+- Les couleurs restent toujours pleines, quel que soit le statut : mieux visibles sur le plan.
+- Nouveauté : statuts personnalisables (section « Statuts des tâches ») : ajouter, renommer (double-clic), supprimer. La liste est commune à tous les plans.
+
 ## 1.7 — 9 décembre 2026
 - Nouveauté : nouvel indice de plan. En ouvrant un PDF pas encore colorié, Repère propose de reprendre les couleurs d'un plan déjà fait (le nom le plus proche est proposé en premier).
 - Les pièces identiques sont recoloriées exactement sur le nouveau dessin ; celles qui ont changé de taille ou disparu sont entourées en jaune « à vérifier » (clic pour valider, ou « Tout est bon »). Les nouvelles pièces ressortent dans « Ce qui reste ».
