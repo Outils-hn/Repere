@@ -184,3 +184,43 @@ export function pointsInterieurs(R) {
   R.points = Array.from(idx, (i) => (i < 0 ? null : [R.x0 + ((i % W) + 0.5) / R.s, R.y1 - (((i / W) | 0) + 0.5) / R.s]));
   return R.points;
 }
+
+// Surligneur "intelligent" : quelles zones le trait recouvre-t-il, et a quel point ?
+// On redessine le trait dans la grille des zones, puis on compte les pixels par zone.
+// Renvoie { parZone: Map(zone -> pixels couverts), total: pixels du trait hors traits du dessin }
+export function couvertureTrait(R, pts, ep) {
+  const larg = ep * R.s;
+  let u0 = Infinity, v0 = Infinity, u1 = -Infinity, v1 = -Infinity;
+  const uv = [];
+  for (let i = 0; i < pts.length; i += 2) {
+    const u = (pts[i] - R.x0) * R.s, v = (R.y1 - pts[i + 1]) * R.s;
+    uv.push(u, v);
+    u0 = Math.min(u0, u); v0 = Math.min(v0, v); u1 = Math.max(u1, u); v1 = Math.max(v1, v);
+  }
+  const m = larg / 2 + 2;
+  u0 = Math.max(0, Math.floor(u0 - m)); v0 = Math.max(0, Math.floor(v0 - m));
+  u1 = Math.min(R.W - 1, Math.ceil(u1 + m)); v1 = Math.min(R.H - 1, Math.ceil(v1 + m));
+  const w = u1 - u0 + 1, h = v1 - v0 + 1;
+  const parZone = new Map();
+  if (w <= 0 || h <= 0) return { parZone, total: 0 };
+  const cv = new OffscreenCanvas(w, h);
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.lineWidth = Math.max(1, larg); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  ctx.beginPath();
+  ctx.moveTo(uv[0] - u0, uv[1] - v0);
+  for (let i = 2; i < uv.length; i += 2) ctx.lineTo(uv[i] - u0, uv[i + 1] - v0);
+  ctx.stroke();
+  const d = ctx.getImageData(0, 0, w, h).data;
+  let total = 0;
+  for (let y = 0; y < h; y++) {
+    const ligne = (y + v0) * R.W + u0;
+    for (let x = 0; x < w; x++) {
+      if (d[(y * w + x) * 4 + 3] < 128) continue;
+      const l = R.lab[ligne + x];
+      if (l <= 0) continue; // pixel de trait du dessin
+      total++;
+      parZone.set(l, (parZone.get(l) || 0) + 1);
+    }
+  }
+  return { parZone, total };
+}
