@@ -1,11 +1,11 @@
 // Repere - application principale
 import * as pdfjs from '../lib/pdf.min.mjs';
 import { extraireFormes, formesDansLasso, dedans, aire, nomCalque } from './formes.js';
-import { construireRegions, zoneSous, contourZone, aireZone } from './regions.js';
+import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsInterieurs } from './regions.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '1.0';
+const VERSION = '1.1';
 const COULEURS = ['#E8590C', '#2B8A3E', '#1971C2', '#E03131', '#9C36B5', '#F08C00', '#0C8599', '#5C940D', '#C2255C', '#495057'];
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -14,8 +14,10 @@ const $ = (id) => document.getElementById(id);
 const E = {
   doc: null, bytes: null, cle: null, nomFichier: '',
   page: 1, nbPages: 0, pages: new Map(), // page -> { view, formes, textes, regions }
-  zoom: 1, base: 1, outil: 'forme', masque: false,
-  taches: [], tacheActive: null, pieces: [], vues: [], // vues = pages verifiees
+  zoom: 1, base: 1, outil: 'forme', masque: false, reste: false, isole: null,
+  epaisseur: 12, // surligneur, en pixels a l'ecran au moment du trace
+  derniere: null, // derniere piece creee (pour Maj+clic)
+  taches: [], tacheActive: null, pieces: [], vues: [], ignores: [], // vues = pages verifiees ; ignores = zones blanches ignorees
   histo: [], futur: [],
 };
 
@@ -25,7 +27,7 @@ function sauver() {
   if (!E.cle) return;
   try {
     localStorage.setItem(E.cle, JSON.stringify({
-      v: 1, nom: E.nomFichier, maj: Date.now(), taches: E.taches, vues: E.vues,
+      v: 1, nom: E.nomFichier, maj: Date.now(), taches: E.taches, vues: E.vues, ignores: E.ignores,
       pieces: E.pieces.map((p) => ({ ...p, polys: p.polys.map(arr), traits: p.traits.map(arr) })),
     }));
   } catch (e) { toast("Impossible d'enregistrer (mémoire du navigateur pleine ?)"); }
@@ -35,7 +37,7 @@ function charger() {
   try {
     const d = JSON.parse(localStorage.getItem(E.cle) || 'null');
     if (d && d.v === 1) {
-      E.taches = d.taches || []; E.pieces = d.pieces || []; E.vues = d.vues || [];
+      E.taches = d.taches || []; E.pieces = d.pieces || []; E.vues = d.vues || []; E.ignores = d.ignores || [];
       return true;
     }
   } catch (e) { /* fichier abime : on repart de zero */ }
@@ -43,13 +45,13 @@ function charger() {
 }
 
 // ---------- Historique (annuler / retablir) ----------
-function instantane() { return JSON.stringify({ t: E.taches, p: E.pieces, v: E.vues }); }
+function instantane() { return JSON.stringify({ t: E.taches, p: E.pieces, v: E.vues, i: E.ignores }); }
 function memoriser() {
   E.histo.push(instantane());
   if (E.histo.length > 100) E.histo.shift();
   E.futur = [];
 }
-function restaurer(s) { const d = JSON.parse(s); E.taches = d.t; E.pieces = d.p; E.vues = d.v; }
+function restaurer(s) { const d = JSON.parse(s); E.taches = d.t; E.pieces = d.p; E.vues = d.v; E.ignores = d.i || []; }
 function annuler() {
   if (!E.histo.length) return;
   E.futur.push(instantane()); restaurer(E.histo.pop()); apresChangement();
@@ -60,6 +62,7 @@ function retablir() {
 }
 function apresChangement() {
   if (!E.taches.find((t) => t.id === E.tacheActive)) E.tacheActive = E.taches[0]?.id || null;
+  if (E.isole && !E.taches.find((t) => t.id === E.isole)) E.isole = null;
   sauver(); dessinerPieces(); rendreTaches(); rendreAvance(); majBoutons();
 }
 
@@ -83,18 +86,19 @@ function rendreTaches() {
   for (const p of E.pieces) comptes[p.tache] = (comptes[p.tache] || 0) + 1;
   E.taches.forEach((t, i) => {
     const li = document.createElement('li');
-    li.className = 'tache' + (t.id === E.tacheActive ? ' active' : '');
+    li.className = 'tache' + (t.id === E.tacheActive ? ' active' : '') + (E.isole === t.id ? ' isolee' : '');
     li.innerHTML = `<span class="pastille" style="background:${t.couleur}" title="Changer la couleur"><input type="color" value="${t.couleur}"></span>
       <span class="libelle" title="Double-clic pour renommer"></span>
       <span class="num">${i < 9 ? i + 1 : ''}</span>
-      <span class="compte">${comptes[t.id] || 0}</span>
+      <button class="isoler" title="Isoler cette tâche (I)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/></svg></button>
       <button class="suppr" title="Supprimer la tâche">×</button>`;
     li.querySelector('.libelle').textContent = t.nom;
     li.addEventListener('click', (e) => {
-      if (e.target.closest('.suppr, input')) return;
+      if (e.target.closest('.suppr, .isoler, input')) return;
       E.tacheActive = t.id; rendreTaches();
     });
     li.querySelector('.libelle').addEventListener('dblclick', () => renommer(li, t));
+    li.querySelector('.isoler').addEventListener('click', () => isoler(E.isole === t.id ? null : t.id));
     const ic = li.querySelector('input[type=color]');
     ic.addEventListener('change', () => { memoriser(); t.couleur = ic.value; apresChangement(); });
     li.querySelector('.suppr').addEventListener('click', () => {
@@ -121,9 +125,16 @@ function renommer(li, t) {
   inp.addEventListener('blur', () => fini(true));
 }
 
+// Isoler une tache : ses pieces ressortent, les autres s'estompent
+function isoler(id) {
+  E.isole = id;
+  rendreTaches(); dessinerPieces();
+  if (id) toast(`Tâche isolée : ${E.taches.find((t) => t.id === id)?.nom}`);
+}
+
 // ---------- Avancement ----------
 function rendreAvance() {
-  $('nbPieces').textContent = E.pieces.length;
+  majZonesBlanches();
   const n = E.nbPages || 0, v = E.vues.length;
   $('barrePages').style.width = n ? `${(100 * v) / n}%` : '0';
   $('txtPages').textContent = n ? (v === n ? 'Plan entièrement vérifié ✓' : `${v} / ${n} page${n > 1 ? 's' : ''} vérifiée${v > 1 ? 's' : ''}`) : '—';
@@ -157,7 +168,7 @@ async function ouvrir(fichier) {
   E.nbPages = doc.numPages; E.page = 1; E.pages.clear();
   E.cle = 'repere:' + (doc.fingerprints?.[0] || fichier.name);
   E.histo = []; E.futur = [];
-  E.taches = []; E.pieces = []; E.vues = [];
+  E.taches = []; E.pieces = []; E.vues = []; E.ignores = []; E.isole = null; E.derniere = null;
   const retrouve = charger();
   if (!E.taches.length) {
     // Taches de depart : renommables, la plupart du temps on en a quelques-unes
@@ -220,7 +231,10 @@ async function afficherPage(n, ajuster = false) {
   $('txtPage').textContent = `${n} / ${E.nbPages}`;
   dessinerPieces(); rendreAvance(); majBoutons();
   // calcul des zones en tache de fond pour que le premier clic soit instantane
-  setTimeout(() => { if (E.pages.get(n) === info) regionsDe(info); }, 50);
+  setTimeout(() => {
+    if (E.pages.get(n) !== info) return;
+    regionsDe(info); rendreAvance(); dessinerReste();
+  }, 50);
 }
 function ajusterZoom(appliquer = true) {
   const info = E.pages.get(E.page);
@@ -288,14 +302,16 @@ function dessinerPieces() {
   g.innerHTML = '';
   for (const p of E.pieces) {
     if (p.page !== E.page) continue;
-    const c = couleurDe(p.tache);
+    // mode "ce qui reste" : tout ce qui est colorie passe en gris
+    const c = E.reste ? '#8A8880' : couleurDe(p.tache);
     const grp = document.createElementNS(SVGNS, 'g');
     grp.setAttribute('class', 'piece');
     grp.dataset.id = p.id;
+    if (E.isole && p.tache !== E.isole) grp.setAttribute('opacity', '0.12');
     for (const poly of p.polys) {
       const el = document.createElementNS(SVGNS, 'path');
       el.setAttribute('d', chemin(poly));
-      el.setAttribute('fill', c); el.setAttribute('fill-opacity', '0.45');
+      el.setAttribute('fill', c); el.setAttribute('fill-opacity', E.reste ? '0.3' : '0.45');
       el.setAttribute('stroke', c); el.setAttribute('stroke-opacity', '0.8');
       el.setAttribute('stroke-width', '0.6'); el.setAttribute('stroke-linejoin', 'round');
       grp.appendChild(el);
@@ -304,13 +320,90 @@ function dessinerPieces() {
       const el = document.createElementNS(SVGNS, 'path');
       el.setAttribute('d', chemin(tr, false));
       el.setAttribute('fill', 'none'); el.setAttribute('stroke', c);
-      el.setAttribute('stroke-opacity', '0.7'); el.setAttribute('stroke-width', '1.6');
+      // surligneur : trait large et transparent ; lasso : traits des vis epaissis
+      el.setAttribute('stroke-opacity', p.ep ? '0.4' : '0.7');
+      el.setAttribute('stroke-width', p.ep || '1.6');
       el.setAttribute('stroke-linecap', 'round'); el.setAttribute('stroke-linejoin', 'round');
       grp.appendChild(el);
     }
     g.appendChild(grp);
   }
+  dessinerReste();
 }
+
+// ---------- Ce qui reste (zones encore blanches) ----------
+// Renvoie les zones blanches et la part de surface coloriee
+function zonesBlanches(info) {
+  if (!info?.regions) return Object.assign([], { part: 0 });
+  const R = info.regions;
+  const pts = pointsInterieurs(R);
+  const pieces = E.pieces.filter((p) => p.page === E.page);
+  const ignores = E.ignores.filter((z) => z.page === E.page);
+  const minAire = 10; // pt2 : on oublie les tout petits vides (tetes de vis, jours entre traits)
+  const res = [];
+  let total = 0, colorie = 0;
+  for (let l = 1; l < R.infos.length; l++) {
+    const inf = R.infos[l];
+    if (!inf.ok || !pts[l] || aireZone(R, l) < minAire) continue;
+    const [x, y] = pts[l];
+    if (ignores.some((z) => zoneSous(R, z.x, z.y) === l)) continue;
+    const a = aireZone(R, l);
+    total += a;
+    if (pieces.some((p) => couvre(p, x, y))) { colorie += a; continue; }
+    res.push(l);
+  }
+  res.part = total ? colorie / total : 0;
+  return res;
+}
+function couvre(p, x, y) {
+  for (const poly of p.polys) if (dedans(x, y, poly)) return true;
+  if (p.ep) for (const tr of p.traits) if (presDeTrait(x, y, tr, p.ep / 2)) return true;
+  return false;
+}
+function majZonesBlanches() {
+  const el = $('txtReste');
+  const info = E.pages.get(E.page);
+  if (!info || !info.regions) { el.textContent = E.doc ? 'Analyse du plan…' : '—'; $('nbReste').textContent = '–'; $('barreSurface').style.width = '0'; return; }
+  const z = zonesBlanches(info), n = z.length;
+  $('nbReste').textContent = `${Math.floor(z.part * 100)} %`;
+  $('barreSurface').style.width = `${z.part * 100}%`;
+  el.textContent = n === 0 ? 'Rien d\'oublié sur cette page ✓' : 'Clique sur « Ce qui reste » pour voir les oublis en rouge.';
+}
+function dessinerReste() {
+  const g = $('gReste');
+  g.innerHTML = '';
+  if (!E.reste) return;
+  const info = E.pages.get(E.page);
+  if (!info) return;
+  const R = regionsDe(info);
+  for (const l of zonesBlanches(info)) {
+    const el = document.createElementNS(SVGNS, 'path');
+    el.setAttribute('d', chemin(contourZone(R, l)));
+    el.setAttribute('fill', '#E03131'); el.setAttribute('fill-opacity', '0.35');
+    el.setAttribute('stroke', '#E03131'); el.setAttribute('stroke-width', '0.8');
+    g.appendChild(el);
+  }
+}
+function basculerReste() {
+  if (!E.doc) return;
+  E.reste = !E.reste;
+  $('btnReste').classList.toggle('actif', E.reste);
+  dessinerPieces();
+  if (E.reste) toast('Ce qui reste : en rouge les zones pas encore coloriées. Clic droit sur une zone pour l\'ignorer.');
+}
+// Clic droit en mode "ce qui reste" : ignorer / reprendre une zone (cartouche, vide...)
+function ignorerZone(x, y) {
+  const info = E.pages.get(E.page);
+  const R = regionsDe(info);
+  const l = zoneSous(R, x, y);
+  if (!l) return;
+  memoriser();
+  const deja = E.ignores.find((z) => z.page === E.page && zoneSous(R, z.x, z.y) === l);
+  if (deja) E.ignores = E.ignores.filter((z) => z !== deja);
+  else { const p = pointsInterieurs(R)[l] || [x, y]; E.ignores.push({ page: E.page, x: p[0], y: p[1] }); }
+  apresChangement();
+}
+
 function survol(polys, traits = [], couleur) {
   const g = $('gSurvol');
   g.innerHTML = '';
@@ -354,7 +447,7 @@ function pieceSous(x, y) {
       if (dedans(x, y, poly)) { const a = aire(poly); if (a < bestA) { best = p; bestA = a; } }
     }
     for (const tr of p.traits) {
-      if (presDeTrait(x, y, tr, tolerance()) && 0 < bestA) { best = p; bestA = 0; }
+      if (presDeTrait(x, y, tr, Math.max(tolerance(), (p.ep || 0) / 2)) && 0 < bestA) { best = p; bestA = 0; }
     }
   }
   return best;
@@ -392,10 +485,22 @@ function cibleClic(x, y) {
 function ajouterPiece(cible) {
   if (!E.tacheActive) { toast("Crée d'abord une tâche."); return; }
   memoriser();
-  E.pieces.push({
+  const p = {
     id: uid(), page: E.page, tache: E.tacheActive, genre: cible.genre, nom: cible.nom || '',
     polys: cible.polys.map(arr), traits: (cible.traits || []).map(arr),
-  });
+  };
+  if (cible.ep) p.ep = Math.round(cible.ep * 100) / 100;
+  E.pieces.push(p);
+  E.derniere = p.id;
+  apresChangement();
+}
+// Maj+clic : la zone s'ajoute a la derniere piece (une tole coupee en plusieurs zones = 1 piece)
+function ajouterALaDerniere(cible) {
+  const p = E.pieces.find((q) => q.id === E.derniere);
+  if (!p || p.page !== E.page || p.tache !== E.tacheActive) { ajouterPiece(cible); return; }
+  memoriser();
+  p.polys.push(...cible.polys.map(arr));
+  p.traits.push(...(cible.traits || []).map(arr));
   apresChangement();
 }
 
@@ -408,6 +513,14 @@ function majTrace() {
   g.innerHTML = '';
   if (!trace) return;
   const el = document.createElementNS(SVGNS, 'path');
+  if (trace.genre === 'surligneur') {
+    el.setAttribute('d', chemin(trace.pts, false));
+    el.setAttribute('fill', 'none'); el.setAttribute('stroke', couleurDe(E.tacheActive));
+    el.setAttribute('stroke-opacity', '0.4'); el.setAttribute('stroke-width', trace.ep);
+    el.setAttribute('stroke-linecap', 'round'); el.setAttribute('stroke-linejoin', 'round');
+    g.appendChild(el);
+    return;
+  }
   let pts = trace.pts;
   if (trace.genre === 'rect' && trace.fin) {
     const [ax, ay] = trace.debut, [bx, by] = trace.fin;
@@ -421,6 +534,11 @@ function majTrace() {
   g.appendChild(el);
 }
 
+function boiteLasso(p) {
+  let a = Infinity, b = Infinity, c = -Infinity, d = -Infinity;
+  for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b = Math.min(b, p[i + 1]); d = Math.max(d, p[i + 1]); }
+  return [a, b, c, d];
+}
 function finirLasso(poly) {
   const info = E.pages.get(E.page);
   if (aire(poly) < 1) return;
@@ -430,6 +548,17 @@ function finirLasso(poly) {
   if (!fs.length && !txt.length) { toast('Aucun trait entièrement dans le lasso.'); return; }
   const polys = [], traits = [];
   for (const f of fs) (f.ferme ? polys : traits).push(f.pts);
+  // les petites zones fermees dans le lasso (corps de vis, tetes, rondelles) sont remplies
+  const R = regionsDe(info), bb = boiteLasso(poly);
+  for (let l = 1; l < R.infos.length; l++) {
+    if (!R.infos[l].ok) continue;
+    const b = boiteZone(R, l);
+    if (b[0] < bb[0] || b[1] < bb[1] || b[2] > bb[2] || b[3] > bb[3]) continue;
+    const c = contourZone(R, l);
+    let ok = true;
+    for (let i = 0; i < c.length && ok; i += 2) ok = dedans(c[i], c[i + 1], poly);
+    if (ok) polys.push(c);
+  }
   for (const t of txt) { const [a, b, c, d] = t.bb; polys.push([a, b, c, b, c, d, a, d]); }
   ajouterPiece({ genre: 'lasso', polys, traits });
 }
@@ -445,7 +574,10 @@ function brancherSouris() {
     }
     if (ev.button !== 0) return;
     const [x, y] = versPdf(ev);
-    if (E.outil === 'lasso') { trace = { genre: 'lasso', pts: [x, y] }; svg.setPointerCapture(ev.pointerId); }
+    if (E.outil === 'surligneur') {
+      trace = { genre: 'surligneur', pts: [x, y, x, y], ep: E.epaisseur / (E.base * E.zoom) };
+      svg.setPointerCapture(ev.pointerId); survol(null);
+    } else if (E.outil === 'lasso') { trace = { genre: 'lasso', pts: [x, y] }; svg.setPointerCapture(ev.pointerId); }
     else if (E.outil === 'rect') { trace = { genre: 'rect', debut: [x, y], fin: null, pts: [] }; svg.setPointerCapture(ev.pointerId); }
     else if (E.outil === 'poly') {
       if (!trace) trace = { genre: 'poly', pts: [] };
@@ -464,7 +596,13 @@ function brancherSouris() {
     if (!E.doc) return;
     const [x, y] = versPdf(ev);
     if (trace) {
-      if (trace.genre === 'lasso' && ev.buttons & 1) {
+      if (trace.genre === 'surligneur' && ev.buttons & 1) {
+        if (ev.shiftKey) trace.pts = [trace.pts[0], trace.pts[1], x, y]; // Maj : trait droit
+        else {
+          const n = trace.pts.length;
+          if (Math.hypot(x - trace.pts[n - 2], y - trace.pts[n - 1]) > tolerance() / 4) trace.pts.push(x, y);
+        }
+      } else if (trace.genre === 'lasso' && ev.buttons & 1) {
         const n = trace.pts.length;
         if (Math.hypot(x - trace.pts[n - 2], y - trace.pts[n - 1]) > tolerance() / 3) trace.pts.push(x, y);
       } else if (trace.genre === 'rect' && ev.buttons & 1) trace.fin = [x, y];
@@ -480,7 +618,10 @@ function brancherSouris() {
       if (ev.button === 0 && !trace) clicSimple(ev);
       return;
     }
-    if (trace.genre === 'lasso') { const p = trace.pts; trace = null; majTrace(); if (p.length >= 6) finirLasso(p); else clicSimple(ev); }
+    if (trace.genre === 'surligneur') {
+      const t = trace; trace = null; majTrace();
+      ajouterPiece({ genre: 'surligneur', polys: [], traits: [lisser(t.pts, t.ep / 8)], ep: t.ep });
+    } else if (trace.genre === 'lasso') { const p = trace.pts; trace = null; majTrace(); if (p.length >= 6) finirLasso(p); else clicSimple(ev); }
     else if (trace.genre === 'rect') {
       const t = trace; trace = null; majTrace();
       if (t.fin && Math.abs(t.fin[0] - t.debut[0]) > tolerance() && Math.abs(t.fin[1] - t.debut[1]) > tolerance()) {
@@ -491,14 +632,67 @@ function brancherSouris() {
   });
 
   svg.addEventListener('dblclick', () => { if (trace?.genre === 'poly') finirPoly(); });
+  svg.addEventListener('contextmenu', (ev) => {
+    if (!E.doc || !E.reste) return;
+    ev.preventDefault();
+    ignorerZone(...versPdf(ev));
+  });
   svg.addEventListener('pointerleave', () => { survol(null); $('infobulle').hidden = true; });
 
   // zoom a la molette (Ctrl) ; sinon defilement normal
   sc.addEventListener('wheel', (ev) => {
-    if (!E.doc || !(ev.ctrlKey || ev.metaKey)) return;
+    if (!E.doc) return;
+    // surligneur : la molette regle la taille du pinceau
+    if (E.outil === 'surligneur' && !(ev.ctrlKey || ev.metaKey)) {
+      ev.preventDefault();
+      changerEpaisseur(E.epaisseur * (ev.deltaY < 0 ? 1.15 : 1 / 1.15));
+      const [x, y] = versPdf(ev); apercuPinceau(x, y);
+      return;
+    }
+    if (!(ev.ctrlKey || ev.metaKey)) return;
     ev.preventDefault();
     zoomer(ev.deltaY < 0 ? 1.15 : 1 / 1.15, { x: ev.clientX, y: ev.clientY });
   }, { passive: false });
+}
+
+// Rond sous la souris : montre la taille du surligneur
+function apercuPinceau(x, y) {
+  const g = $('gSurvol');
+  g.innerHTML = '';
+  const el = document.createElementNS(SVGNS, 'circle');
+  el.setAttribute('cx', x); el.setAttribute('cy', y);
+  el.setAttribute('r', E.epaisseur / (E.base * E.zoom) / 2);
+  el.setAttribute('class', 'survol');
+  el.setAttribute('fill', couleurDe(E.tacheActive)); el.setAttribute('fill-opacity', '0.25');
+  el.setAttribute('stroke', couleurDe(E.tacheActive)); el.setAttribute('stroke-width', '1');
+  el.setAttribute('vector-effect', 'non-scaling-stroke');
+  g.appendChild(el);
+}
+function changerEpaisseur(v) {
+  E.epaisseur = Math.max(3, Math.min(60, Math.round(v)));
+  $('curseurEp').value = E.epaisseur;
+  $('txtEp').textContent = `${E.epaisseur} px`;
+}
+// Simplifie un trace a main levee (moins de points, meme allure)
+function lisser(p, eps) {
+  if (p.length <= 8) return p;
+  const garde = new Uint8Array(p.length / 2);
+  garde[0] = garde[garde.length - 1] = 1;
+  const pile = [[0, garde.length - 1]];
+  while (pile.length) {
+    const [a, b] = pile.pop();
+    const ax = p[2 * a], ay = p[2 * a + 1], bx = p[2 * b], by = p[2 * b + 1];
+    const L = Math.hypot(bx - ax, by - ay) || 1;
+    let dm = 0, im = -1;
+    for (let i = a + 1; i < b; i++) {
+      const d = L > 1e-9 ? Math.abs((bx - ax) * (ay - p[2 * i + 1]) - (ax - p[2 * i]) * (by - ay)) / L : Math.hypot(p[2 * i] - ax, p[2 * i + 1] - ay);
+      if (d > dm) { dm = d; im = i; }
+    }
+    if (dm > eps) { garde[im] = 1; pile.push([a, im], [im, b]); }
+  }
+  const out = [];
+  garde.forEach((g, i) => { if (g) out.push(p[2 * i], p[2 * i + 1]); });
+  return out;
 }
 
 function finirPoly() {
@@ -532,8 +726,8 @@ function clicSimple(ev) {
     }
     return;
   }
-  if (!cible) { toast('Pas de pièce fermée ici : utilise le polygone ou le lasso.'); return; }
-  ajouterPiece(cible);
+  if (!cible) { toast('Pas de pièce fermée ici : utilise le surligneur ou le polygone.'); return; }
+  if (ev.shiftKey) ajouterALaDerniere(cible); else ajouterPiece(cible);
   survol(null);
 }
 // La zone cliquee est-elle deja (presque) la piece existante ?
@@ -551,6 +745,7 @@ function survolerA(x, y, ev) {
     bulle.hidden = true;
     return;
   }
+  if (E.outil === 'surligneur') { apercuPinceau(x, y); bulle.hidden = true; return; }
   if (E.outil !== 'forme') { survol(null); bulle.hidden = true; return; }
   // limiter le calcul a ~30 fois par seconde
   const t = performance.now();
@@ -594,7 +789,12 @@ async function exporter() {
     for (const p of liste) {
       const c = hexa(couleurDe(p.tache));
       for (const poly of p.polys) pg.drawSvgPath(d(poly, true), { x: mx, y: my + mh, color: c, opacity: 0.4, borderColor: c, borderWidth: 0.5, borderOpacity: 0.8 });
-      for (const tr of p.traits) pg.drawSvgPath(d(tr, false), { x: mx, y: my + mh, borderColor: c, borderWidth: 1.6, borderOpacity: 0.7 });
+      for (const tr of p.traits) {
+        pg.drawSvgPath(d(tr, false), {
+          x: mx, y: my + mh, borderColor: c, borderWidth: p.ep || 1.6, borderOpacity: p.ep ? 0.4 : 0.7,
+          borderLineCap: 1, // bouts arrondis
+        });
+      }
     }
     // legende des taches presentes sur la page, en haut a gauche
     const ids = [...new Set(liste.map((p) => p.tache))];
@@ -605,8 +805,7 @@ async function exporter() {
     taches.forEach((t, k) => {
       const y = top - 6 - lh * (k + 1) + 3;
       pg.drawRectangle({ x: mx + 16, y, width: 9, height: 9, color: hexa(t.couleur), opacity: 0.7 });
-      const n = liste.filter((p) => p.tache === t.id).length;
-      pg.drawText(`${t.nom} (${n})`, { x: mx + 30, y: y + 1.5, size: 9, font: police, color: rgb(0.1, 0.1, 0.1) });
+      pg.drawText(t.nom, { x: mx + 30, y: y + 1.5, size: 9, font: police, color: rgb(0.1, 0.1, 0.1) });
     });
   }
   const out = await pdf.save();
@@ -638,6 +837,7 @@ function choisirOutil(o) {
   E.outil = o; trace = null; majTrace(); survol(null);
   document.querySelectorAll('.outil').forEach((b) => b.classList.toggle('actif', b.dataset.outil === o));
   $('feuille').classList.toggle('gomme', o === 'gomme');
+  $('groupeEp').hidden = o !== 'surligneur';
 }
 function majBoutons() {
   $('btnAnnuler').disabled = !E.histo.length;
@@ -660,8 +860,12 @@ function brancherClavier() {
     if ((ev.ctrlKey || ev.metaKey) && k === 'z' && !ev.shiftKey) { ev.preventDefault(); annuler(); return; }
     if ((ev.ctrlKey || ev.metaKey) && (k === 'y' || (k === 'z' && ev.shiftKey))) { ev.preventDefault(); retablir(); return; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    const outils = { f: 'forme', l: 'lasso', p: 'poly', r: 'rect', g: 'gomme' };
+    const outils = { f: 'forme', s: 'surligneur', l: 'lasso', p: 'poly', r: 'rect', g: 'gomme' };
     if (outils[k]) choisirOutil(outils[k]);
+    else if (k === '[') changerEpaisseur(E.epaisseur / 1.25);
+    else if (k === ']') changerEpaisseur(E.epaisseur * 1.25);
+    else if (k === 'x') basculerReste();
+    else if (k === 'i') isoler(E.isole ? null : E.tacheActive);
     else if (k === 'h') { E.masque = !E.masque; $('feuille').classList.toggle('masque', E.masque); majBoutons(); }
     else if (k === 'v') basculerPageVue();
     else if (k === 'e') exporter();
@@ -694,6 +898,8 @@ function brancherInterface() {
   $('btnPagePrec').addEventListener('click', () => changerPage(E.page - 1));
   $('btnPageSuiv').addEventListener('click', () => changerPage(E.page + 1));
   $('btnPageVue').addEventListener('click', basculerPageVue);
+  $('btnReste').addEventListener('click', basculerReste);
+  $('curseurEp').addEventListener('input', (e) => changerEpaisseur(+e.target.value));
   // glisser-deposer d'un PDF
   const zone = $('scroll'), vide = $('vide');
   zone.addEventListener('dragover', (e) => { e.preventDefault(); vide.classList.add('survol'); });

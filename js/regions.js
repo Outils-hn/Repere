@@ -3,7 +3,7 @@
 // d'isolant) dans une image cachee, puis on numerote chaque zone fermee.
 // Un clic donne la zone sous la souris, et on en tire un contour (polygone).
 
-const IGNORE_MASQUE = /HATCH|HACH|DIM|AXIS|COTE|TEXT/i;
+const IGNORE_MASQUE = /HATCH|HACH|DIM|AXIS|COTE|TEXT|HIDDEN|CACHE/i;
 
 // Choix de l'echelle : assez fin pour les toles, sans exploser la memoire
 function echelle(w, h) {
@@ -25,7 +25,8 @@ export function construireRegions(formes, view) {
   ctx.lineCap = 'round';
   ctx.strokeStyle = '#000';
   for (const f of formes) {
-    if (f.hachure || IGNORE_MASQUE.test(f.calque)) continue;
+    // pas les hachures, ni les pointilles (lignes cachees, axes) qui couperaient les pieces
+    if (f.hachure || f.tirets || IGNORE_MASQUE.test(f.calque)) continue;
     // Isolant : on garde seulement son contour, pas les "bulles"
     if (/ISOL/i.test(f.calque) && !f.ferme) continue;
     const p = f.pts;
@@ -152,4 +153,34 @@ function douglas(p, eps) {
   const out = [];
   for (let i = 0; i < n; i++) if (garde[i]) out.push(p[2 * i], p[2 * i + 1]);
   return out;
+}
+
+// Boite d'une zone en coordonnees PDF [x0, y0, x1, y1]
+export function boiteZone(R, l) {
+  const [mx, my, Mx, My] = R.infos[l].bb;
+  return [R.x0 + mx / R.s, R.y1 - (My + 1) / R.s, R.x0 + (Mx + 1) / R.s, R.y1 - my / R.s];
+}
+
+// Un point "bien a l'interieur" de chaque zone (le pixel le plus proche du
+// centre de sa boite), calcule une seule fois. Sert a savoir si une zone est coloriee.
+export function pointsInterieurs(R) {
+  if (R.points) return R.points;
+  const n = R.infos.length;
+  const best = new Float64Array(n).fill(Infinity);
+  const idx = new Int32Array(n).fill(-1);
+  const cx = new Float64Array(n), cy = new Float64Array(n);
+  for (let l = 1; l < n; l++) {
+    const b = R.infos[l].bb;
+    cx[l] = (b[0] + b[2]) / 2; cy[l] = (b[1] + b[3]) / 2;
+  }
+  const { W, lab } = R;
+  for (let i = 0; i < lab.length; i++) {
+    const l = lab[i];
+    if (l <= 0 || !R.infos[l].ok) continue;
+    const x = i % W, y = (i / W) | 0;
+    const d = (x - cx[l]) ** 2 + (y - cy[l]) ** 2;
+    if (d < best[l]) { best[l] = d; idx[l] = i; }
+  }
+  R.points = Array.from(idx, (i) => (i < 0 ? null : [R.x0 + ((i % W) + 0.5) / R.s, R.y1 - (((i / W) | 0) + 0.5) / R.s]));
+  return R.points;
 }
