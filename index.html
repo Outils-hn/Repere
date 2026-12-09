@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Repère · Synoptique des plans</title>
+  <meta name="description" content="Colorier les pièces d'un plan PDF par tâche, sans réimprimer.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap">
+  <link rel="stylesheet" href="css/style.css?v=1.0">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23C026D3'/%3E%3Cpath d='M9 22l5-12 4 8 2-4 3 8' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+</head>
+<body>
+  <header class="bandeau">
+    <div class="marque">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="nom">Repère</span>
+      <span class="sous">Synoptique des plans</span>
+    </div>
+    <div class="fichier" id="nomFichier"></div>
+    <div class="actions-haut">
+      <label class="btn" title="Ouvrir un plan PDF (O)">
+        <input type="file" id="inputPdf" accept="application/pdf" hidden>
+        Ouvrir un PDF
+      </label>
+      <button class="btn principal" id="btnExport" disabled title="Télécharger le PDF colorié (E)">Exporter le PDF</button>
+    </div>
+  </header>
+
+  <div class="corps">
+    <aside class="cote">
+      <section>
+        <h2>Tâches</h2>
+        <ul id="listeTaches" class="taches"></ul>
+        <form id="formTache" class="ajout">
+          <input id="nomTache" type="text" placeholder="Nouvelle tâche…" maxlength="40" autocomplete="off">
+          <button class="btn" type="submit">Ajouter</button>
+        </form>
+      </section>
+
+      <section>
+        <h2>Avancement</h2>
+        <div class="avance">
+          <div class="chiffre"><span id="nbPieces">0</span> pièces coloriées</div>
+          <div class="barre"><div id="barrePages"></div></div>
+          <div class="petit" id="txtPages">—</div>
+          <button class="btn large" id="btnPageVue" disabled title="Marquer la page comme vérifiée (V)">Page vérifiée</button>
+        </div>
+      </section>
+
+      <section class="aide-court">
+        <h2>Comment faire</h2>
+        <ol>
+          <li>Choisis une tâche.</li>
+          <li><b>Clic</b> dans une pièce pour la colorier.</li>
+          <li><b>Lasso</b> autour des vis et petites pièces.</li>
+          <li><b>Polygone</b> pour l'isolant ou ce qui n'est pas fermé.</li>
+        </ol>
+      </section>
+    </aside>
+
+    <main class="zone">
+      <div class="outils" id="barreOutils">
+        <div class="groupe" role="radiogroup" aria-label="Outils">
+          <button class="outil actif" data-outil="forme" title="Clic dans une pièce (F)">Pièce</button>
+          <button class="outil" data-outil="lasso" title="Entourer plusieurs pièces (L)">Lasso</button>
+          <button class="outil" data-outil="poly" title="Polygone : clics aux angles, double-clic pour finir (P)">Polygone</button>
+          <button class="outil" data-outil="rect" title="Rectangle (R)">Rectangle</button>
+          <button class="outil" data-outil="gomme" title="Effacer une pièce (G)">Gomme</button>
+        </div>
+        <div class="groupe">
+          <button class="icone" id="btnAnnuler" title="Annuler (Ctrl+Z)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg></button>
+          <button class="icone" id="btnRetablir" title="Rétablir (Ctrl+Y)" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/></svg></button>
+          <button class="icone" id="btnMasquer" title="Masquer / afficher les couleurs (H)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button>
+        </div>
+        <div class="groupe">
+          <button class="icone" id="btnZoomMoins" title="Zoom arrière (-)">−</button>
+          <button class="txt" id="txtZoom" title="Ajuster à l'écran (0)">100 %</button>
+          <button class="icone" id="btnZoomPlus" title="Zoom avant (+)">+</button>
+        </div>
+        <div class="groupe pages" id="groupePages" hidden>
+          <button class="icone" id="btnPagePrec" title="Page précédente (PgUp)">‹</button>
+          <span class="txt" id="txtPage">1 / 1</span>
+          <button class="icone" id="btnPageSuiv" title="Page suivante (PgDn)">›</button>
+        </div>
+      </div>
+
+      <div class="scroll" id="scroll">
+        <div class="vide" id="vide">
+          <div class="cadre">
+            <div class="titre">Glisse un plan PDF ici</div>
+            <div class="petit">ou utilise « Ouvrir un PDF ». Le fichier reste sur ton ordinateur : seules les couleurs sont gardées.</div>
+          </div>
+        </div>
+        <div class="feuille" id="feuille" hidden>
+          <canvas id="canvas"></canvas>
+          <svg id="svg" xmlns="http://www.w3.org/2000/svg">
+            <g id="calque"><g id="gPieces"></g><g id="gSurvol"></g><g id="gTrace"></g></g>
+          </svg>
+        </div>
+      </div>
+      <div class="infobulle" id="infobulle" hidden></div>
+      <div class="toast" id="toast" hidden></div>
+    </main>
+  </div>
+
+  <footer class="pied">
+    <div class="raccourcis">
+      <span><kbd>F</kbd> Pièce</span><span><kbd>L</kbd> Lasso</span><span><kbd>P</kbd> Polygone</span>
+      <span><kbd>R</kbd> Rectangle</span><span><kbd>G</kbd> Gomme</span><span><kbd>1</kbd>–<kbd>9</kbd> Tâche</span>
+      <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> Annuler</span><span><kbd>H</kbd> Masquer</span>
+      <span><kbd>Ctrl</kbd>+molette Zoom</span><span><kbd>Espace</kbd>+glisser Déplacer</span><span><kbd>V</kbd> Page vérifiée</span>
+    </div>
+    <div class="info">Repère <span id="version">v1.0</span> · <a href="CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> · 2026 · Hugo N.</div>
+  </footer>
+
+  <script type="module" src="js/app.js?v=1.0"></script>
+</body>
+</html>
