@@ -597,7 +597,13 @@ function brancherSouris() {
     const [x, y] = versPdf(ev);
     if (trace) {
       if (trace.genre === 'surligneur' && ev.buttons & 1) {
-        if (ev.shiftKey) trace.pts = [trace.pts[0], trace.pts[1], x, y]; // Maj : trait droit
+        if (ev.shiftKey) {
+          // Maj : trait droit, avec des crans tous les 15 degres (0, 45, 90...)
+          const x0 = trace.pts[0], y0 = trace.pts[1];
+          const L = Math.hypot(x - x0, y - y0);
+          const a = Math.round(Math.atan2(y - y0, x - x0) / (Math.PI / 12)) * (Math.PI / 12);
+          trace.pts = [x0, y0, x0 + L * Math.cos(a), y0 + L * Math.sin(a)];
+        }
         else {
           const n = trace.pts.length;
           if (Math.hypot(x - trace.pts[n - 2], y - trace.pts[n - 1]) > tolerance() / 4) trace.pts.push(x, y);
@@ -642,13 +648,6 @@ function brancherSouris() {
   // zoom a la molette (Ctrl) ; sinon defilement normal
   sc.addEventListener('wheel', (ev) => {
     if (!E.doc) return;
-    // surligneur : la molette regle la taille du pinceau
-    if (E.outil === 'surligneur' && !(ev.ctrlKey || ev.metaKey)) {
-      ev.preventDefault();
-      changerEpaisseur(E.epaisseur * (ev.deltaY < 0 ? 1.15 : 1 / 1.15));
-      const [x, y] = versPdf(ev); apercuPinceau(x, y);
-      return;
-    }
     if (!(ev.ctrlKey || ev.metaKey)) return;
     ev.preventDefault();
     zoomer(ev.deltaY < 0 ? 1.15 : 1 / 1.15, { x: ev.clientX, y: ev.clientY });
