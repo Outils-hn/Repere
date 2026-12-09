@@ -1,5 +1,8 @@
 # Journal des versions — Repère
 
+## 1.3 — 9 décembre 2026
+- Nouveauté : les polices sont hébergées avec l'appli, plus aucune connexion à Google Fonts.
+
 ## 1.2 — 9 décembre 2026
 - Nouveauté : le surligneur remplit proprement les pièces qu'il recouvre, et la gomme efface en glissant.
 - Surligneur : une pièce recouverte au moins à moitié est remplie entièrement, bord à bord, et le trait s'efface. S'il ne trouve aucune pièce fermée, le trait reste. Alt = trait brut.
