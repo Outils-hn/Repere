@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '1.11';
+const VERSION = '2.0';
 // Palette pensee pour l'impression : teintes et clartes bien differentes (pas d'orange a cote du rouge)
 const COULEURS = ['#E8590C', '#1971C2', '#2F9E44', '#9C36B5', '#F59F00', '#0C8599', '#D6336C', '#795548', '#495057', '#94D82D'];
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -24,14 +24,18 @@ const E = {
 
 // ---------- Sauvegarde locale (par PDF) ----------
 // La cle vient de l'empreinte du PDF : rouvrir le meme fichier retrouve les couleurs.
-function sauver() {
+// Ce qui est enregistre pour un plan (sur ce poste et dans la base de l'equipe)
+const donneesPlan = () => ({
+  v: 1, nom: E.nomFichier, maj: Date.now(), taches: E.taches, vues: E.vues, ignores: E.ignores, legendes: E.legendes,
+  pieces: E.pieces.map((p) => ({ ...p, polys: p.polys.map(arr), traits: p.traits.map(arr) })),
+});
+function sauver(envoyerAussi = true) {
   if (!E.cle) return;
   try {
-    localStorage.setItem(E.cle, JSON.stringify({
-      v: 1, nom: E.nomFichier, maj: Date.now(), taches: E.taches, vues: E.vues, ignores: E.ignores, legendes: E.legendes,
-      pieces: E.pieces.map((p) => ({ ...p, polys: p.polys.map(arr), traits: p.traits.map(arr) })),
-    }));
+    // base = version de l'equipe sur laquelle on travaille ; aEnvoyer = modifs pas encore envoyees
+    localStorage.setItem(E.cle, JSON.stringify({ ...donneesPlan(), base: E.base, aEnvoyer: envoyerAussi || E.aEnvoyer }));
   } catch (e) { toast("Impossible d'enregistrer (mémoire du navigateur pleine ?)"); }
+  if (envoyerAussi) { E.aEnvoyer = true; planifierEnvoi(); }
 }
 const arr = (a) => Array.from(a, (v) => Math.round(v * 100) / 100);
 function charger() {
@@ -39,11 +43,118 @@ function charger() {
     const d = JSON.parse(localStorage.getItem(E.cle) || 'null');
     if (d && d.v === 1) {
       E.taches = d.taches || []; E.pieces = d.pieces || []; E.vues = d.vues || []; E.ignores = d.ignores || []; E.legendes = d.legendes || {};
+      E.base = d.base ?? null; E.aEnvoyer = !!d.aEnvoyer;
       return true;
     }
   } catch (e) { /* fichier abime : on repart de zero */ }
   return false;
 }
+
+// ---------- Partage avec l'equipe (base d'Index, compte Index) ----------
+// Le PDF ne quitte jamais le poste : on envoie seulement les taches, les zones coloriees, les pages verifiees.
+// Sans compte ou sans reseau, Repere continue sur ce poste et envoie des que possible.
+const SB_URL = 'https://dtxgvwaqjmmffiiohika.supabase.co';
+const SB_KEY = 'sb_publishable_yEWGxFFSLTE1lJRXnFUmpg_dMwa6LxW';
+const SESSION_KEY = 'sb-dtxgvwaqjmmffiiohika-auth-token';
+const lireSession = () => { try { const s = JSON.parse(localStorage.getItem(SESSION_KEY)); return s && s.access_token ? s : null; } catch (e) { return null; } };
+async function jeton() {
+  const s = lireSession(); if (!s) return null;
+  if ((s.expires_at || 0) > Date.now() / 1000 + 30) return s.access_token;
+  try {
+    const r = await fetch(SB_URL + '/auth/v1/token?grant_type=refresh_token', { method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ refresh_token: s.refresh_token }) });
+    if (!r.ok) return s.access_token;
+    const j = await r.json();
+    localStorage.setItem(SESSION_KEY, JSON.stringify({ ...j, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600) }));
+    return j.access_token;
+  } catch (e) { return s.access_token; }
+}
+async function rpc(fn, args = {}) {
+  const tok = await jeton();
+  if (!tok) return { ok: false, local: true };
+  const ctrl = new AbortController(), t = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/rpc/${fn}`, { method: 'POST', signal: ctrl.signal, headers: { apikey: SB_KEY, Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+    if (!r.ok) return { ok: false, horsLigne: true };
+    return await r.json();
+  } catch (e) { return { ok: false, horsLigne: true }; } finally { clearTimeout(t); }
+}
+const cleEquipe = () => E.cle.replace(/^repere:/, '');
+function etatPartage(etat, detail = '') {
+  const el = $('etatSync');
+  const textes = { ok: 'Partagé avec l\'équipe ✓', envoi: 'Enregistrement…', local: 'Sur ce poste seulement', horsLigne: 'Hors ligne : enregistré sur ce poste' };
+  el.textContent = E.doc ? textes[etat] || '' : '';
+  el.className = 'etat-sync ' + etat;
+  el.title = detail;
+}
+let minuterieEnvoi = 0, envoiEnCours = null;
+function planifierEnvoi() { clearTimeout(minuterieEnvoi); minuterieEnvoi = setTimeout(envoyer, 1200); }
+async function envoyer() {
+  if (!E.cle || !E.aEnvoyer) return;
+  if (envoiEnCours) { planifierEnvoi(); return; }
+  const cle = E.cle;
+  etatPartage('envoi');
+  envoiEnCours = rpc('repere_enregistrer', { p_cle: cleEquipe(), p_nom: E.nomFichier, p_data: donneesPlan(), p_base: E.base });
+  const r = await envoiEnCours; envoiEnCours = null;
+  if (cle !== E.cle) return; // un autre plan a ete ouvert entre-temps
+  if (r.ok) { E.base = r.maj; E.aEnvoyer = false; sauver(false); etatPartage('ok', 'Dernier enregistrement : ' + new Date(r.maj).toLocaleTimeString('fr-CH')); return; }
+  if (r.conflit) {
+    // un collegue a enregistre entre-temps : on prend sa version (la notre est perdue pour ce dernier changement)
+    appliquerEquipe(r.plan);
+    toast(`${r.plan.par || 'Un collègue'} a modifié ce plan entre-temps : sa version est chargée. Refais ta dernière modification.`);
+    return;
+  }
+  etatPartage(r.local ? 'local' : r.horsLigne ? 'horsLigne' : 'local', r.error || '');
+  if (r.error) toast(r.error);
+}
+// Charge la version de l'equipe dans l'appli (sans la renvoyer)
+function appliquerEquipe(plan) {
+  const d = plan.data || {};
+  E.taches = d.taches || []; E.pieces = d.pieces || []; E.vues = d.vues || []; E.ignores = d.ignores || []; E.legendes = d.legendes || {};
+  E.base = plan.maj; E.aEnvoyer = false; E.histo = []; E.futur = [];
+  if (!E.taches.length) E.taches = [{ id: uid(), nom: 'Tâche 1', couleur: COULEURS[0] }];
+  if (!E.taches.find((t) => t.id === E.tacheActive)) E.tacheActive = E.taches[0].id;
+  sauver(false); dessinerPieces(); rendreTaches(); rendreAvance(); majBoutons();
+  etatPartage('ok', `Modifié par ${plan.par || '?'} le ${new Date(plan.maj).toLocaleString('fr-CH')}`);
+}
+// A l'ouverture d'un plan : on compare avec la version de l'equipe
+async function synchroOuverture() {
+  const cle = E.cle;
+  const r = await rpc('repere_lire', { p_cle: cleEquipe() });
+  if (cle !== E.cle) return;
+  if (!r.ok) { etatPartage(r.local ? 'local' : 'horsLigne', r.error || ''); if (r.error) toast(r.error); return; }
+  const plan = r.plan;
+  if (plan && plan.maj > (E.base || 0)) {
+    // l'equipe a plus recent que ce poste
+    const avant = E.pieces.length;
+    appliquerEquipe(plan);
+    if (plan.data?.pieces?.length || avant) toast(`Version de l'équipe chargée (${plan.data?.pieces?.length || 0} pièce(s), par ${plan.par || '?'}).`);
+    $('reprise').hidden = E.pieces.length > 0 || $('reprise').hidden;
+  } else if (E.aEnvoyer || (!plan && E.pieces.length)) {
+    E.aEnvoyer = true; envoyer(); // modifs de ce poste pas encore partagees
+  } else etatPartage('ok');
+}
+// En revenant sur la fenetre : un collegue a-t-il modifie le plan ?
+async function verifierEquipe() {
+  if (!E.cle || E.aEnvoyer || envoiEnCours || !lireSession()) return;
+  const cle = E.cle;
+  const r = await rpc('repere_lire', { p_cle: cleEquipe() });
+  if (cle !== E.cle || !r.ok || !r.plan || r.plan.maj <= (E.base || 0) || E.aEnvoyer) return;
+  appliquerEquipe(r.plan);
+  toast(`Plan mis à jour : modifié par ${r.plan.par || 'un collègue'}.`);
+}
+// Reglages communs (statuts)
+async function chargerReglages() {
+  const r = await rpc('repere_reglages_lire');
+  if (!r.ok) return;
+  const g = r.reglages;
+  if (g && Array.isArray(g.statuts) && g.statuts.length) {
+    statuts = g.statuts; statutsActifs = g.actifs !== false;
+    try { localStorage.setItem(CLE_STATUTS, JSON.stringify(statuts)); localStorage.setItem('repere-statuts-actifs', statutsActifs ? '1' : '0'); } catch (e) { /* plein */ }
+    $('chkStatuts').checked = statutsActifs; document.body.classList.toggle('sans-statut', !statutsActifs);
+    rendreStatuts(); rendreTaches(); dessinerLegende();
+  } else envoyerReglages(); // premiere fois : les reglages de ce poste deviennent ceux de l'equipe
+}
+function envoyerReglages() { rpc('repere_reglages_enregistrer', { p: { statuts, actifs: statutsActifs } }); }
 
 // ---------- Historique (annuler / retablir) ----------
 function instantane() { return JSON.stringify({ t: E.taches, p: E.pieces, v: E.vues, i: E.ignores }); }
@@ -92,10 +203,11 @@ let statutsActifs = (() => { try { return localStorage.getItem('repere-statuts-a
 function activerStatuts(on) {
   statutsActifs = on;
   try { localStorage.setItem('repere-statuts-actifs', on ? '1' : '0'); } catch (e) { /* plein */ }
+  envoyerReglages();
   document.body.classList.toggle('sans-statut', !on);
   rendreTaches(); dessinerLegende();
 }
-function sauverStatuts() { try { localStorage.setItem(CLE_STATUTS, JSON.stringify(statuts)); } catch (e) { /* plein */ } }
+function sauverStatuts() { try { localStorage.setItem(CLE_STATUTS, JSON.stringify(statuts)); } catch (e) { /* plein */ } envoyerReglages(); }
 // statut d'une tache (le premier de la liste si le sien a ete supprime)
 const statutTache = (t) => statuts.find((x) => x.id === t.statut) || statuts[0];
 // teinte de l'etiquette : gris au debut de la liste, vert a la fin, ambre entre les deux
@@ -234,6 +346,7 @@ async function ouvrir(fichier) {
   } catch (e) { /* stockage indisponible */ }
   E.histo = []; E.futur = [];
   E.taches = []; E.pieces = []; E.vues = []; E.ignores = []; E.legendes = {}; E.isole = null; E.derniere = null;
+  E.base = null; E.aEnvoyer = false; clearTimeout(minuterieEnvoi);
   const retrouve = charger();
   if (!E.taches.length) {
     // Taches de depart : renommables, la plupart du temps on en a quelques-unes
@@ -245,9 +358,13 @@ async function ouvrir(fichier) {
   $('btnExport').disabled = false;
   $('groupePages').hidden = E.nbPages < 2;
   await afficherPage(1, true);
-  apresChangement();
+  // ouverture : pas d'envoi tant qu'on n'a pas compare avec la version de l'equipe
+  const aEnvoyer = E.aEnvoyer;
+  sauver(false); E.aEnvoyer = aEnvoyer; dessinerPieces(); rendreTaches(); rendreAvance(); majBoutons();
   if (retrouve && E.pieces.length) toast(`Couleurs retrouvées : ${E.pieces.length} pièce(s).`);
-  proposerReprise(retrouve && E.pieces.length > 0);
+  etatPartage(lireSession() ? 'envoi' : 'local');
+  await synchroOuverture();
+  proposerReprise(E.pieces.length > 0);
 }
 
 // Infos d'une page : formes vectorielles, textes (reperes) ; zones calculees a la demande
@@ -1078,8 +1195,23 @@ function plansEnregistres() {
   }
   return res.sort((a, b) => b.maj - a.maj);
 }
-function proposerReprise(dejaColorie) {
-  const plans = dejaColorie ? [] : plansEnregistres();
+async function proposerReprise(dejaColorie) {
+  let plans = dejaColorie ? [] : plansEnregistres();
+  if (!dejaColorie) {
+    const cle = E.cle;
+    const r = await rpc('repere_liste');
+    if (cle !== E.cle || E.pieces.length) return;
+    if (r.ok) {
+      // plans de l'equipe (sans doublon avec ceux du poste : on garde le plus recent)
+      const vus = new Map(plans.map((p) => [p.k, p]));
+      for (const q of r.plans) {
+        const k = 'repere:' + q.cle;
+        if (k === E.cle || !q.n) continue;
+        if (!vus.has(k) || vus.get(k).maj < q.maj) vus.set(k, { k, nom: q.nom || '?', maj: q.maj, n: q.n, equipe: true });
+      }
+      plans = [...vus.values()].sort((a, b) => b.maj - a.maj);
+    }
+  }
   $('reprise').hidden = !plans.length;
   if (!plans.length) return;
   // le plan au nom le plus proche (meme debut de nom : meme plan, autre indice) en premier
@@ -1106,8 +1238,10 @@ function pointDans(poly) {
   return null;
 }
 async function reprendre(cleSource) {
-  const src = JSON.parse(localStorage.getItem(cleSource) || 'null');
-  if (!src) return;
+  let src = JSON.parse(localStorage.getItem(cleSource) || 'null');
+  const r = await rpc('repere_lire', { p_cle: cleSource.replace(/^repere:/, '') });
+  if (r.ok && r.plan && (!src || r.plan.maj > (src.base || 0))) src = r.plan.data; // version de l'equipe plus recente
+  if (!src) { toast('Ce plan est introuvable.'); return; }
   $('reprise').hidden = true;
   toast('Reprise des couleurs…');
   memoriser();
@@ -1349,10 +1483,13 @@ brancherInterface();
 brancherSouris();
 brancherClavier();
 brancherLegende();
+if (lireSession()) chargerReglages();
+window.addEventListener('focus', verifierEquipe);
+window.addEventListener('beforeunload', (e) => { if (E.aEnvoyer && lireSession()) { envoyer(); e.preventDefault(); } });
 rendreStatuts();
 rendreTaches();
 rendreAvance();
 majBoutons();
 
 // pour les tests automatiques
-window.__repere = { E, ouvrir, cibleClic, exporter };
+window.__repere = { E, ouvrir, cibleClic, exporter, envoyer };

@@ -1,5 +1,12 @@
 # Journal des versions — Repère
 
+## 2.0 — 9 décembre 2026
+- Nouveauté : Repère s'ouvre à toute l'équipe. Avec le compte Index, les couleurs d'un plan sont partagées : chacun voit le même synoptique à jour pour le même PDF.
+- Le PDF ne quitte jamais l'ordinateur : seuls les tâches, les zones coloriées, les pages vérifiées et la place de la légende sont enregistrés.
+- Si un collègue a modifié le plan entre-temps, sa version est chargée et un message prévient. En revenant sur la fenêtre, le plan se met à jour tout seul.
+- La liste des statuts est commune à l'équipe ; « Nouvel indice ? » propose aussi les plans coloriés par les collègues.
+- Sans réseau, tout reste enregistré sur le poste et part dès que possible.
+
 ## 1.11 — 9 décembre 2026
 - Nouveauté : les statuts deviennent facultatifs (case « Utiliser les statuts » dans la fenêtre Statuts). Décochés, les étiquettes disparaissent et la légende indique seulement quelle couleur correspond à quelle tâche.
 
