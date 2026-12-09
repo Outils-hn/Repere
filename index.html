@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repère · Synoptique des plans</title>
   <meta name="description" content="Colorier les pièces d'un plan PDF par tâche, sans réimprimer.">
-  <link rel="stylesheet" href="css/style.css?v=1.6">
+  <link rel="stylesheet" href="css/style.css?v=1.7">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23C026D3'/%3E%3Cpath d='M9 22l5-12 4 8 2-4 3 8' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -27,6 +27,20 @@
 
   <div class="corps">
     <aside class="cote">
+      <section class="reprise" id="reprise" hidden>
+        <h2>Nouvel indice ?</h2>
+        <p class="petit">Reprendre les couleurs d'un plan déjà colorié :</p>
+        <select id="selReprise"></select>
+        <div class="ligne-btn">
+          <button class="btn principal" id="btnReprise">Reprendre</button>
+          <button class="btn" id="btnRepriseNon">Non merci</button>
+        </div>
+      </section>
+      <section class="averifier" id="aVerifier" hidden>
+        <h2>À vérifier</h2>
+        <p class="petit"><b id="nbVerif">0</b> pièce(s) modifiée(s) ou introuvable(s) dans ce nouvel indice, entourées en jaune. Clic sur une pièce pour la valider.</p>
+        <button class="btn large" id="btnToutValider">Tout est bon</button>
+      </section>
       <section>
         <h2>Tâches</h2>
         <ul id="listeTaches" class="taches"></ul>
@@ -124,9 +138,9 @@
       <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> Annuler</span><span><kbd>H</kbd> Masquer</span>
       <span><kbd>Ctrl</kbd>+molette Zoom</span><span><kbd>Espace</kbd>+glisser Déplacer</span><span><kbd>V</kbd> Page vérifiée</span><span><kbd>Alt</kbd>+clic Changer de tâche</span><span>Clic droit Pipette</span>
     </div>
-    <div class="info">Repère <span id="version">v1.6</span> · <a href="CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> · 2026 · Hugo N.</div>
+    <div class="info">Repère <span id="version">v1.7</span> · <a href="CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> · 2026 · Hugo N.</div>
   </footer>
 
-  <script type="module" src="js/app.js?v=1.6"></script>
+  <script type="module" src="js/app.js?v=1.7"></script>
 </body>
 </html>

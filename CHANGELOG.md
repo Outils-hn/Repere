@@ -1,5 +1,10 @@
 # Journal des versions — Repère
 
+## 1.7 — 9 décembre 2026
+- Nouveauté : nouvel indice de plan. En ouvrant un PDF pas encore colorié, Repère propose de reprendre les couleurs d'un plan déjà fait (le nom le plus proche est proposé en premier).
+- Les pièces identiques sont recoloriées exactement sur le nouveau dessin ; celles qui ont changé de taille ou disparu sont entourées en jaune « à vérifier » (clic pour valider, ou « Tout est bon »). Les nouvelles pièces ressortent dans « Ce qui reste ».
+- Les tâches et leurs statuts sont repris ; les pages vérifiées repartent à zéro.
+
 ## 1.6 — 9 décembre 2026
 - Nouveauté : statut par tâche (à lancer, en production, terminée), un clic sur l'étiquette pour avancer. Les pièces passent du contour au hachuré puis au plein, à l'écran comme dans l'export.
 - Nouveauté : pipette, un clic droit sur une pièce reprend sa tâche (en mode « Ce qui reste », le clic droit ignore toujours une zone).

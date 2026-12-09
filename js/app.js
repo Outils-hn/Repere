@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '1.6';
+const VERSION = '1.7';
 const COULEURS = ['#E8590C', '#2B8A3E', '#1971C2', '#E03131', '#9C36B5', '#F08C00', '#0C8599', '#5C940D', '#C2255C', '#495057'];
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
@@ -63,6 +63,7 @@ function retablir() {
 function apresChangement() {
   if (!E.taches.find((t) => t.id === E.tacheActive)) E.tacheActive = E.taches[0]?.id || null;
   if (E.isole && !E.taches.find((t) => t.id === E.isole)) E.isole = null;
+  if (E.pieces.length) $('reprise').hidden = true; // on a commence a colorier : plus de proposition
   sauver(); dessinerPieces(); rendreTaches(); rendreAvance(); majBoutons();
 }
 
@@ -218,6 +219,7 @@ async function ouvrir(fichier) {
   await afficherPage(1, true);
   apresChangement();
   if (retrouve && E.pieces.length) toast(`Couleurs retrouvées : ${E.pieces.length} pièce(s).`);
+  proposerReprise(retrouve && E.pieces.length > 0);
 }
 
 // Infos d'une page : formes vectorielles, textes (reperes) ; zones calculees a la demande
@@ -383,9 +385,18 @@ function dessinerPieces() {
       el.setAttribute('stroke-linecap', 'round'); el.setAttribute('stroke-linejoin', 'round');
       grp.appendChild(el);
     }
+    if (p.verif && !E.reste) {
+      for (const poly of p.polys.length ? p.polys : p.traits) {
+        const v = document.createElementNS(SVGNS, 'path');
+        v.setAttribute('d', bordSansCoupures(poly)); v.setAttribute('fill', 'none');
+        v.setAttribute('stroke', '#F59E0B'); v.setAttribute('stroke-width', '3.2'); v.setAttribute('stroke-dasharray', '6 3');
+        grp.appendChild(v);
+      }
+    }
     g.appendChild(grp);
   }
   dessinerReste();
+  majVerif();
 }
 
 // ---------- Ce qui reste (zones encore blanches) ----------
@@ -894,6 +905,9 @@ function clicSimple(ev) {
   if (E.outil !== 'forme' && E.outil !== 'lasso') return;
   const cible = cibleClic(x, y);
   // piece deja coloriee : verrouillee. Alt+clic la passe dans la tache active.
+  if (existante && existante.verif && !ev.altKey) {
+    memoriser(); delete existante.verif; apresChangement(); toast('Pièce validée.'); return;
+  }
   if (existante) {
     if (!ev.altKey) {
       if (existante.tache !== E.tacheActive) toast(`Déjà dans « ${E.taches.find((t) => t.id === existante.tache)?.nom} » : Alt+clic pour la changer de tâche.`);
@@ -945,6 +959,91 @@ function survolerA(x, y, ev) {
     bulle.textContent = txt; bulle.hidden = false;
     bulle.style.left = `${ev.clientX + 14}px`; bulle.style.top = `${ev.clientY + 14}px`;
   } else bulle.hidden = true;
+}
+
+// ---------- Nouvel indice : reprise des couleurs d'un autre plan ----------
+function plansEnregistres() {
+  const res = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k.startsWith('repere:') || k === E.cle) continue;
+    try { const d = JSON.parse(localStorage.getItem(k)); if (d?.pieces?.length) res.push({ k, nom: d.nom || '?', maj: d.maj || 0, n: d.pieces.length }); } catch (e) { /* abime */ }
+  }
+  return res.sort((a, b) => b.maj - a.maj);
+}
+function proposerReprise(dejaColorie) {
+  const plans = dejaColorie ? [] : plansEnregistres();
+  $('reprise').hidden = !plans.length;
+  if (!plans.length) return;
+  // le plan au nom le plus proche (meme debut de nom : meme plan, autre indice) en premier
+  const commun = (a, b) => { let i = 0; while (i < a.length && a[i] === b[i]) i++; return i; };
+  const nom = E.nomFichier.toLowerCase();
+  const meilleur = plans.reduce((m, p) => (commun(p.nom.toLowerCase(), nom) > commun(m.nom.toLowerCase(), nom) ? p : m), plans[0]);
+  const date = (t) => new Date(t).toLocaleDateString('fr-CH');
+  $('selReprise').innerHTML = plans.map((p) => `<option value="${p.k}"${p === meilleur ? ' selected' : ''}></option>`).join('');
+  [...$('selReprise').options].forEach((o, i) => { o.textContent = `${plans[i].nom} · ${plans[i].n} pièce(s) · ${date(plans[i].maj)}`; });
+}
+// Un point a l'interieur d'un polygone (centre, ou recherche sur une grille)
+function pointDans(poly) {
+  let cx = 0, cy = 0; const n = poly.length / 2;
+  for (let i = 0; i < poly.length; i += 2) { cx += poly[i]; cy += poly[i + 1]; }
+  cx /= n; cy /= n;
+  if (dedans(cx, cy, poly)) return [cx, cy];
+  const [a, b, c, d] = boiteLasso(poly);
+  for (let k = 2; k <= 16; k *= 2) {
+    for (let i = 1; i < k; i++) for (let j = 1; j < k; j++) {
+      const x = a + ((c - a) * i) / k, y = b + ((d - b) * j) / k;
+      if (dedans(x, y, poly)) return [x, y];
+    }
+  }
+  return null;
+}
+async function reprendre(cleSource) {
+  const src = JSON.parse(localStorage.getItem(cleSource) || 'null');
+  if (!src) return;
+  $('reprise').hidden = true;
+  toast('Reprise des couleurs…');
+  memoriser();
+  E.taches = src.taches.map((t) => ({ ...t }));
+  E.ignores = (src.ignores || []).filter((z) => z.page <= E.nbPages);
+  E.vues = []; // le nouvel indice est a re-verifier
+  E.pieces = [];
+  let exactes = 0, aVoir = 0, perdues = 0;
+  for (const p of src.pieces) {
+    if (p.page > E.nbPages) { perdues++; continue; }
+    const info = await infosPage(p.page);
+    const R = regionsDe(info);
+    const q = { ...p, id: uid(), polys: [], traits: p.traits.map((t) => [...t]) };
+    delete q.verif;
+    let ok = true;
+    if (p.genre === 'repere') {
+      // meme texte dans le nouvel indice
+      const t = info.textes.find((t) => t.s === p.nom);
+      if (t) { const [a, b, c, d] = t.bb; q.polys = [[a, b, c, b, c, d, a, d]]; } else { q.polys = p.polys.map((x) => [...x]); ok = false; }
+    } else if (p.genre === 'rect' || p.genre === 'poly') {
+      q.polys = p.polys.map((x) => [...x]); // forme libre : recopiee telle quelle
+    } else {
+      for (const poly of p.polys) {
+        const pt = pointDans(poly);
+        const l = pt ? zoneSous(R, pt[0], pt[1]) : 0;
+        if (l) {
+          const a0 = aire(poly), a1 = aireZone(R, l);
+          q.polys.push(arr(contourZone(R, l)));
+          if (Math.abs(a1 - a0) > Math.max(2, a0 * 0.08)) ok = false; // la piece a change de taille
+        } else { q.polys.push([...poly]); ok = false; } // plus de zone fermee a cet endroit
+      }
+    }
+    if (!ok) { q.verif = true; aVoir++; } else exactes++;
+    E.pieces.push(q);
+  }
+  E.tacheActive = E.taches[0]?.id || null;
+  apresChangement();
+  toast(`${exactes} pièce(s) reprises à l'identique${aVoir ? `, ${aVoir} à vérifier (en jaune)` : ''}${perdues ? `, ${perdues} sur des pages disparues` : ''}. Les nouvelles pièces apparaissent dans « Ce qui reste ».`);
+}
+function majVerif() {
+  const n = E.pieces.filter((p) => p.verif).length;
+  $('aVerifier').hidden = !n;
+  $('nbVerif').textContent = n;
 }
 
 // ---------- Export PDF ----------
@@ -1074,6 +1173,11 @@ function brancherClavier() {
 function brancherInterface() {
   $('inputPdf').addEventListener('change', (e) => { ouvrir(e.target.files[0]); e.target.value = ''; });
   $('btnExport').addEventListener('click', exporter);
+  $('btnReprise').addEventListener('click', () => reprendre($('selReprise').value));
+  $('btnRepriseNon').addEventListener('click', () => { $('reprise').hidden = true; });
+  $('btnToutValider').addEventListener('click', () => {
+    memoriser(); E.pieces.forEach((p) => delete p.verif); apresChangement(); toast('Toutes les pièces sont validées.');
+  });
   $('formTache').addEventListener('submit', (e) => { e.preventDefault(); ajouterTache($('nomTache').value.trim()); $('nomTache').value = ''; $('nomTache').blur(); });
   document.querySelectorAll('.outil').forEach((b) => b.addEventListener('click', () => choisirOutil(b.dataset.outil)));
   $('btnAnnuler').addEventListener('click', annuler);

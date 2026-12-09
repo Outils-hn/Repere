@@ -174,3 +174,10 @@ kbd {
 .tache .statut.s-lancer { color: var(--gris); }
 .tache .statut.s-prod { color: #B45309; background: repeating-linear-gradient(45deg, rgb(180 83 9 / .12) 0 3px, transparent 3px 6px); }
 .tache .statut.s-fini { color: #15803D; background: rgb(21 128 61 / .1); }
+
+/* Nouvel indice : reprise des couleurs */
+.reprise { background: var(--accent-doux); border-radius: 8px; padding: 10px 12px; }
+.reprise select { width: 100%; margin: 6px 0 8px; padding: 6px; border: 1px solid #ccc; border-radius: 6px; font: inherit; background: #fff; }
+.reprise .ligne-btn { display: flex; gap: 6px; }
+.averifier { background: #FEF3C7; border-radius: 8px; padding: 10px 12px; }
+.averifier .btn { margin-top: 6px; }
