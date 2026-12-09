@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '1.10';
+const VERSION = '1.11';
 // Palette pensee pour l'impression : teintes et clartes bien differentes (pas d'orange a cote du rouge)
 const COULEURS = ['#E8590C', '#1971C2', '#2F9E44', '#9C36B5', '#F59F00', '#0C8599', '#D6336C', '#795548', '#495057', '#94D82D'];
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -87,6 +87,14 @@ let statuts = (() => {
   try { const l = JSON.parse(localStorage.getItem(CLE_STATUTS) || 'null'); if (Array.isArray(l) && l.length) return l; } catch (e) { /* abime */ }
   return STATUTS_DEFAUT.map((x) => ({ ...x }));
 })();
+// Statuts facultatifs : sans eux, la legende dit seulement quelle couleur = quelle tache
+let statutsActifs = (() => { try { return localStorage.getItem('repere-statuts-actifs') !== '0'; } catch (e) { return true; } })();
+function activerStatuts(on) {
+  statutsActifs = on;
+  try { localStorage.setItem('repere-statuts-actifs', on ? '1' : '0'); } catch (e) { /* plein */ }
+  document.body.classList.toggle('sans-statut', !on);
+  rendreTaches(); dessinerLegende();
+}
 function sauverStatuts() { try { localStorage.setItem(CLE_STATUTS, JSON.stringify(statuts)); } catch (e) { /* plein */ } }
 // statut d'une tache (le premier de la liste si le sien a ete supprime)
 const statutTache = (t) => statuts.find((x) => x.id === t.statut) || statuts[0];
@@ -421,7 +429,7 @@ function dessinerPieces() {
 // ---------- Legende (deplacable, meme place a l'ecran et dans l'export) ----------
 // Dimensions en points, dans le repere de la page affichee (x vers la droite, y vers le bas)
 const LEG = { pad: 7, lh: 17, carre: 11, fs: 11, ecart: 6 };
-const texteLegende = (t) => `${t.nom} · ${statutTache(t).nom}`;
+const texteLegende = (t) => (statutsActifs ? `${t.nom} · ${statutTache(t).nom}` : t.nom);
 function tachesDeLaPage(n) {
   const ids = new Set(E.pieces.filter((p) => p.page === n).map((p) => p.tache));
   return E.taches.filter((t) => ids.has(t.id));
@@ -1292,6 +1300,9 @@ function brancherInterface() {
     $('nomStatut').value = ''; $('nomStatut').blur();
   });
   $('btnStatuts').addEventListener('click', () => $('dlgStatuts').showModal());
+  $('chkStatuts').checked = statutsActifs;
+  document.body.classList.toggle('sans-statut', !statutsActifs);
+  $('chkStatuts').addEventListener('change', (e) => activerStatuts(e.target.checked));
   $('btnAide').addEventListener('click', () => $('dlgAide').showModal());
   $('btnFormes').addEventListener('click', (e) => { e.stopPropagation(); $('menuFormes').hidden = !$('menuFormes').hidden; });
   document.addEventListener('click', (e) => { if (!e.target.closest('.menu-formes')) $('menuFormes').hidden = true; });
