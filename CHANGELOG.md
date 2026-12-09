@@ -2,7 +2,7 @@
 
 ## 1.1 — 9 décembre 2026
 - Nouveauté : surligneur à main levée et mode « Ce qui reste » qui montre en rouge ce qui n'est pas encore colorié.
-- Surligneur : taille réglable à la molette (ou curseur), Maj pour un trait droit.
+- Surligneur : taille réglable (curseur ou touches [ et ]), Maj pour un trait droit avec des crans tous les 15°.
 - Lasso : les têtes de vis et petites zones fermées sont maintenant remplies.
 - Ce qui reste : clic droit sur une zone rouge pour l'ignorer (cartouche, vide…).
 - Isoler une tâche (bouton cible ou touche I) : ses pièces ressortent, les autres s'estompent.
