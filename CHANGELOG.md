@@ -2,7 +2,7 @@
 
 ## 1.2 — 9 décembre 2026
 - Nouveauté : le surligneur remplit proprement les pièces qu'il recouvre, et la gomme efface en glissant.
-- Surligneur : une pièce recouverte au moins à moitié est remplie entièrement, bord à bord ; ailleurs le trait reste tel quel. Alt = trait brut.
+- Surligneur : une pièce recouverte au moins à moitié est remplie entièrement, bord à bord, et le trait s'efface. S'il ne trouve aucune pièce fermée, le trait reste. Alt = trait brut.
 - Gomme : glisser pour effacer tout ce qu'on touche, un seul « annuler » pour tout le geste ; curseur gomme.
 - Glisser-déposer d'un PDF corrigé (fonctionne partout dans la fenêtre, même avec un plan déjà ouvert).
 
