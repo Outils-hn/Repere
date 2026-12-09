@@ -1,5 +1,9 @@
 # Journal des versions — Repère
 
+## 1.10 — 9 décembre 2026
+- Nouveauté : la légende s'affiche sur le plan, se place toute seule dans le coin le plus libre et se déplace à la souris (double-clic pour la replacer). Elle est plus grande et au même endroit dans le PDF exporté.
+- Nouvelle palette de couleurs, bien distinctes à l'impression (pour les nouvelles tâches).
+
 ## 1.9 — 9 décembre 2026
 - Nouveauté : écran simplifié. L'aide et la liste complète des raccourcis passent dans une fenêtre (« Aide et raccourcis » en bas, ou touche ?), la liste des statuts s'ouvre avec le bouton « Statuts », l'avancement tient en trois lignes, et Polygone / Rectangle sont rangés dans le menu « Formes ».
 

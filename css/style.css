@@ -211,3 +211,12 @@ kbd {
 .fenetre .ajout { margin: 8px 0 14px; }
 .aide { margin: 0 0 14px; padding-left: 18px; font-size: 13.5px; line-height: 1.6; }
 .raccourcis-tous { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--gris); margin-bottom: 16px; }
+
+/* Legende sur le plan : tailles en points x --k (px par point), comme dans l'export */
+.legende { position: absolute; z-index: 5; background: rgb(255 255 255 / .94); border: calc(var(--k) * .6px) solid #404040;
+  padding: calc(var(--k) * 7px); font: 500 calc(var(--k) * 11px)/1 Geist, sans-serif; color: #141414; cursor: grab; white-space: nowrap; user-select: none; }
+.legende.glisse { cursor: grabbing; box-shadow: 0 6px 18px rgb(0 0 0 / .2); }
+.leg-ligne { display: flex; align-items: center; gap: calc(var(--k) * 6px); height: calc(var(--k) * 11px); }
+.leg-ligne + .leg-ligne { margin-top: calc(var(--k) * 6px); }
+.leg-carre { width: calc(var(--k) * 11px); height: calc(var(--k) * 11px); flex-shrink: 0; opacity: .85; }
+.feuille.masque .legende { display: none; }

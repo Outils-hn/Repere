@@ -5,8 +5,9 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '1.9';
-const COULEURS = ['#E8590C', '#2B8A3E', '#1971C2', '#E03131', '#9C36B5', '#F08C00', '#0C8599', '#5C940D', '#C2255C', '#495057'];
+const VERSION = '1.10';
+// Palette pensee pour l'impression : teintes et clartes bien differentes (pas d'orange a cote du rouge)
+const COULEURS = ['#E8590C', '#1971C2', '#2F9E44', '#9C36B5', '#F59F00', '#0C8599', '#D6336C', '#795548', '#495057', '#94D82D'];
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
 
@@ -17,7 +18,7 @@ const E = {
   zoom: 1, base: 1, outil: 'forme', masque: false, reste: false, isole: null,
   epaisseur: 12, // surligneur, en pixels a l'ecran au moment du trace
   derniere: null, // derniere piece creee (pour Maj+clic)
-  taches: [], tacheActive: null, pieces: [], vues: [], ignores: [], // vues = pages verifiees ; ignores = zones blanches ignorees
+  taches: [], tacheActive: null, pieces: [], vues: [], ignores: [], legendes: {}, // legendes : page -> {fx, fy} (coin haut-gauche, en fraction de la page affichee) // vues = pages verifiees ; ignores = zones blanches ignorees
   histo: [], futur: [],
 };
 
@@ -27,7 +28,7 @@ function sauver() {
   if (!E.cle) return;
   try {
     localStorage.setItem(E.cle, JSON.stringify({
-      v: 1, nom: E.nomFichier, maj: Date.now(), taches: E.taches, vues: E.vues, ignores: E.ignores,
+      v: 1, nom: E.nomFichier, maj: Date.now(), taches: E.taches, vues: E.vues, ignores: E.ignores, legendes: E.legendes,
       pieces: E.pieces.map((p) => ({ ...p, polys: p.polys.map(arr), traits: p.traits.map(arr) })),
     }));
   } catch (e) { toast("Impossible d'enregistrer (mémoire du navigateur pleine ?)"); }
@@ -37,7 +38,7 @@ function charger() {
   try {
     const d = JSON.parse(localStorage.getItem(E.cle) || 'null');
     if (d && d.v === 1) {
-      E.taches = d.taches || []; E.pieces = d.pieces || []; E.vues = d.vues || []; E.ignores = d.ignores || [];
+      E.taches = d.taches || []; E.pieces = d.pieces || []; E.vues = d.vues || []; E.ignores = d.ignores || []; E.legendes = d.legendes || {};
       return true;
     }
   } catch (e) { /* fichier abime : on repart de zero */ }
@@ -224,7 +225,7 @@ async function ouvrir(fichier) {
     }
   } catch (e) { /* stockage indisponible */ }
   E.histo = []; E.futur = [];
-  E.taches = []; E.pieces = []; E.vues = []; E.ignores = []; E.isole = null; E.derniere = null;
+  E.taches = []; E.pieces = []; E.vues = []; E.ignores = []; E.legendes = {}; E.isole = null; E.derniere = null;
   const retrouve = charger();
   if (!E.taches.length) {
     // Taches de depart : renommables, la plupart du temps on en a quelques-unes
@@ -290,7 +291,7 @@ async function afficherPage(n, ajuster = false) {
   // calcul des zones en tache de fond pour que le premier clic soit instantane
   setTimeout(() => {
     if (E.pages.get(n) !== info) return;
-    regionsDe(info); rendreAvance(); dessinerReste();
+    regionsDe(info); rendreAvance(); dessinerReste(); dessinerLegende();
   }, 50);
 }
 function ajusterZoom(appliquer = true) {
@@ -315,6 +316,7 @@ function appliquerZoom(ancre) {
   }
   const k = E.base * E.zoom;
   f.style.width = `${W * k}px`; f.style.height = `${H * k}px`;
+  f.style.setProperty('--k', k); // echelle px par point : la legende a l'ecran a la meme taille que dans l'export
   $('txtZoom').textContent = `${Math.round(E.zoom * 100)} %`;
   if (rel) {
     const r = f.getBoundingClientRect();
@@ -413,6 +415,87 @@ function dessinerPieces() {
   }
   dessinerReste();
   majVerif();
+  dessinerLegende();
+}
+
+// ---------- Legende (deplacable, meme place a l'ecran et dans l'export) ----------
+// Dimensions en points, dans le repere de la page affichee (x vers la droite, y vers le bas)
+const LEG = { pad: 7, lh: 17, carre: 11, fs: 11, ecart: 6 };
+const texteLegende = (t) => `${t.nom} · ${statutTache(t).nom}`;
+function tachesDeLaPage(n) {
+  const ids = new Set(E.pieces.filter((p) => p.page === n).map((p) => p.tache));
+  return E.taches.filter((t) => ids.has(t.id));
+}
+function tailleLegende(taches, largeurTexte) {
+  const w = 2 * LEG.pad + LEG.carre + LEG.ecart + Math.max(...taches.map((t) => largeurTexte(texteLegende(t))));
+  return [w, 2 * LEG.pad + taches.length * LEG.lh - (LEG.lh - LEG.carre)];
+}
+// Coin le plus libre de la page (le moins de traits du dessin sous la legende)
+function placeAuto(info, w, h) {
+  const vp = info.page.getViewport({ scale: 1 });
+  const R = info.regions;
+  const m = 0.035;
+  const coins = [[m, m], [1 - m - w / vp.width, m], [m, 1 - m - h / vp.height], [1 - m - w / vp.width, 1 - m - h / vp.height]];
+  if (!R) return coins[0];
+  let best = coins[0], min = Infinity;
+  for (const [fx, fy] of coins) {
+    let n = 0;
+    for (let i = 0; i <= 16; i++) for (let j = 0; j <= 8; j++) {
+      const [x, y] = vp.convertToPdfPoint(fx * vp.width + (w * i) / 16, fy * vp.height + (h * j) / 8);
+      const u = Math.round((x - R.x0) * R.s), v = Math.round((R.y1 - y) * R.s);
+      if (u >= 0 && v >= 0 && u < R.W && v < R.H) {
+        const l = R.lab[v * R.W + u];
+        if (l === 0) n += 3; // trait du dessin
+        else if (l > 0 && R.infos[l].ok) n += 1; // dans une piece
+      }
+    }
+    if (n < min) { min = n; best = [fx, fy]; }
+  }
+  return best;
+}
+let mesure = null;
+const largeurEcran = (txt) => {
+  mesure = mesure || document.createElement('canvas').getContext('2d');
+  mesure.font = `${LEG.fs}px Geist, sans-serif`;
+  return mesure.measureText(txt).width;
+};
+function positionLegende(n, info, w, h) {
+  return E.legendes[n] ? [E.legendes[n].fx, E.legendes[n].fy] : placeAuto(info, w, h);
+}
+function dessinerLegende() {
+  const el = $('legende');
+  const info = E.pages.get(E.page);
+  const taches = info ? tachesDeLaPage(E.page) : [];
+  if (!taches.length || E.reste) { el.hidden = true; return; }
+  const [w, h] = tailleLegende(taches, largeurEcran);
+  const [fx, fy] = positionLegende(E.page, info, w, h);
+  el.innerHTML = taches.map((t) => `<div class="leg-ligne"><span class="leg-carre" style="background:${t.couleur}"></span><span></span></div>`).join('');
+  el.querySelectorAll('.leg-ligne span:last-child').forEach((sp, i) => { sp.textContent = texteLegende(taches[i]); });
+  el.style.left = `${fx * 100}%`; el.style.top = `${fy * 100}%`;
+  el.hidden = false;
+}
+function brancherLegende() {
+  const el = $('legende'), f = $('feuille');
+  let glisse = null;
+  el.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    ev.preventDefault(); ev.stopPropagation();
+    const r = el.getBoundingClientRect();
+    glisse = { dx: ev.clientX - r.left, dy: ev.clientY - r.top };
+    el.setPointerCapture(ev.pointerId); el.classList.add('glisse');
+  });
+  el.addEventListener('pointermove', (ev) => {
+    if (!glisse) return;
+    const F = f.getBoundingClientRect(), r = el.getBoundingClientRect();
+    const fx = Math.max(0, Math.min(1 - r.width / F.width, (ev.clientX - glisse.dx - F.left) / F.width));
+    const fy = Math.max(0, Math.min(1 - r.height / F.height, (ev.clientY - glisse.dy - F.top) / F.height));
+    el.style.left = `${fx * 100}%`; el.style.top = `${fy * 100}%`;
+    E.legendes[E.page] = { fx: Math.round(fx * 1e4) / 1e4, fy: Math.round(fy * 1e4) / 1e4 };
+  });
+  const fin = () => { if (!glisse) return; glisse = null; el.classList.remove('glisse'); sauver(); };
+  el.addEventListener('pointerup', fin);
+  el.addEventListener('pointercancel', fin);
+  el.addEventListener('dblclick', () => { delete E.legendes[E.page]; sauver(); dessinerLegende(); toast('Légende replacée automatiquement.'); });
 }
 
 // ---------- Ce qui reste (zones encore blanches) ----------
@@ -1022,6 +1105,7 @@ async function reprendre(cleSource) {
   memoriser();
   E.taches = src.taches.map((t) => ({ ...t }));
   E.ignores = (src.ignores || []).filter((z) => z.page <= E.nbPages);
+  E.legendes = { ...(src.legendes || {}) };
   E.vues = []; // le nouvel indice est a re-verifier
   E.pieces = [];
   let exactes = 0, aVoir = 0, perdues = 0;
@@ -1066,7 +1150,7 @@ function majVerif() {
 async function exporter() {
   if (!E.bytes) return;
   toast('Préparation du PDF…');
-  const { PDFDocument, rgb, StandardFonts } = window.PDFLib || await chargerPdfLib();
+  const { PDFDocument, rgb, StandardFonts, degrees } = window.PDFLib || await chargerPdfLib();
   const pdf = await PDFDocument.load(E.bytes.slice(), { ignoreEncryption: true });
   const police = await pdf.embedFont(StandardFonts.Helvetica);
   const pages = pdf.getPages();
@@ -1097,16 +1181,25 @@ async function exporter() {
         });
       }
     }
-    // legende des taches presentes sur la page, en haut a gauche
-    const ids = [...new Set(liste.map((p) => p.tache))];
-    const taches = E.taches.filter((t) => ids.includes(t.id));
-    const lh = 13, larg = 14 + Math.max(...taches.map((t) => police.widthOfTextAtSize(`${t.nom} (${statutTache(t).nom.toLowerCase()})`, 9))) + 30;
-    const top = my + mh - 12;
-    pg.drawRectangle({ x: mx + 10, y: top - lh * taches.length - 8, width: larg, height: lh * taches.length + 8, color: rgb(1, 1, 1), opacity: 0.9, borderColor: rgb(0.3, 0.3, 0.3), borderWidth: 0.5 });
+    // legende : meme place qu'a l'ecran, dans le repere de la page affichee (rotation comprise)
+    const info = await infosPage(i + 1);
+    regionsDe(info);
+    const taches = tachesDeLaPage(i + 1);
+    const larg = (txt) => police.widthOfTextAtSize(txt, LEG.fs);
+    const [w, h] = tailleLegende(taches, larg);
+    const vp = info.page.getViewport({ scale: 1 });
+    const [fx, fy] = positionLegende(i + 1, info, w, h);
+    const ox = fx * vp.width, oy = fy * vp.height;
+    const P = (x, y) => vp.convertToPdfPoint(ox + x, oy + y); // point de la legende -> point PDF
+    const rectangle = (x, y, rw, rh) => [P(x, y), P(x + rw, y), P(x + rw, y + rh), P(x, y + rh)].map(([X, Y], k) => `${k ? 'L' : 'M'}${X.toFixed(2)} ${(-Y).toFixed(2)}`).join('') + 'Z';
+    const [ax, ay] = P(0, 0), [bx, by] = P(1, 0);
+    const angle = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI; // sens du texte (page tournee)
+    pg.drawSvgPath(rectangle(0, 0, w, h), { x: 0, y: 0, color: rgb(1, 1, 1), opacity: 0.94, borderColor: rgb(0.25, 0.25, 0.25), borderWidth: 0.6 });
     taches.forEach((t, k) => {
-      const y = top - 6 - lh * (k + 1) + 3;
-      pg.drawRectangle({ x: mx + 16, y, width: 9, height: 9, color: hexa(t.couleur), opacity: 0.7 });
-      pg.drawText(`${t.nom} (${statutTache(t).nom.toLowerCase()})`, { x: mx + 30, y: y + 1.5, size: 9, font: police, color: rgb(0.1, 0.1, 0.1) });
+      const y = LEG.pad + k * LEG.lh;
+      pg.drawSvgPath(rectangle(LEG.pad, y, LEG.carre, LEG.carre), { x: 0, y: 0, color: hexa(t.couleur), opacity: 0.85 });
+      const [tx, ty] = P(LEG.pad + LEG.carre + LEG.ecart, y + LEG.carre - 1.5);
+      pg.drawText(texteLegende(t), { x: tx, y: ty, size: LEG.fs, font: police, color: rgb(0.08, 0.08, 0.08), rotate: degrees(angle) });
     });
   }
   const out = await pdf.save();
@@ -1244,6 +1337,7 @@ function brancherInterface() {
 brancherInterface();
 brancherSouris();
 brancherClavier();
+brancherLegende();
 rendreStatuts();
 rendreTaches();
 rendreAvance();

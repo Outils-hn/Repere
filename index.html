@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repère · Synoptique des plans</title>
   <meta name="description" content="Colorier les pièces d'un plan PDF par tâche, sans réimprimer.">
-  <link rel="stylesheet" href="css/style.css?v=1.9">
+  <link rel="stylesheet" href="css/style.css?v=1.10">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23C026D3'/%3E%3Cpath d='M9 22l5-12 4 8 2-4 3 8' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -111,6 +111,7 @@
         </div>
         <div class="feuille" id="feuille" hidden>
           <canvas id="canvas"></canvas>
+          <div class="legende" id="legende" hidden title="Glisser pour déplacer la légende · double-clic pour la replacer automatiquement"></div>
           <svg id="svg" xmlns="http://www.w3.org/2000/svg">
             <g id="calque"><g id="gPieces"></g><g id="gReste"></g><g id="gSurvol"></g><g id="gTrace"></g></g>
           </svg>
@@ -127,7 +128,7 @@
       <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> Annuler</span><span><kbd>X</kbd> Ce qui reste</span><span><kbd>Alt</kbd>+clic Changer de tâche</span><span>Clic droit Pipette</span><span><kbd>Espace</kbd>+glisser Déplacer</span>
       <button class="lien" id="btnAide" title="Tous les gestes et raccourcis (?)">Aide et raccourcis</button>
     </div>
-    <div class="info">Repère <span id="version">v1.9</span> · <a href="CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> · 2026 · Hugo N.</div>
+    <div class="info">Repère <span id="version">v1.10</span> · <a href="CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> · 2026 · Hugo N.</div>
   </footer>
 
   <dialog id="dlgStatuts" class="fenetre">
@@ -149,6 +150,7 @@
       <li>Une pièce coloriée est verrouillée : <b>Alt+clic</b> pour la changer de tâche, <b>clic droit</b> pour reprendre sa tâche.</li>
       <li><b>Ce qui reste</b> montre en rouge ce qui n'est pas encore colorié (clic droit pour ignorer une zone, ex. le cartouche).</li>
       <li>Statut d'une tâche : clic sur son étiquette. Liste modifiable avec le bouton « Statuts ».</li>
+      <li>La <b>légende</b> se place toute seule dans un coin libre : glisse-la pour la déplacer (double-clic pour la replacer). Elle sera au même endroit dans le PDF exporté.</li>
     </ol>
     <div class="raccourcis-tous">
       <span><kbd>F</kbd> Pièce</span><span><kbd>S</kbd> Surligneur</span><span><kbd>[</kbd> <kbd>]</kbd> Taille du surligneur</span><span><kbd>Maj</kbd> Trait droit</span><span><kbd>Alt</kbd> Trait brut</span>
@@ -160,6 +162,6 @@
     <form method="dialog"><button class="btn large">Fermer</button></form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=1.9"></script>
+  <script type="module" src="js/app.js?v=1.10"></script>
 </body>
 </html>
