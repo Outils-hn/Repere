@@ -1,5 +1,13 @@
 # Journal des versions — Repère
 
+## 1.4 — 9 décembre 2026
+- Nouveauté : une pièce avec une découpe, ou une petite pièce posée dans une grande, n'est plus coloriée par-dessus : le trou reste blanc et la petite pièce reste à faire.
+- Correction : les pages tournées (PDF en portrait affiché en paysage) s'affichent droites et les couleurs tombent au bon endroit.
+- Correction : renommer une tâche par double-clic fonctionne de nouveau.
+- Correction : un geste interrompu par le navigateur (après un double-clic, par exemple) ne laisse plus la gomme effacer au simple survol.
+- Correction : le lasso ne colorie plus les vis deux fois.
+- Correction : deux PDF différents ne peuvent plus partager les mêmes couleurs (les couleurs déjà enregistrées sont reprises).
+
 ## 1.3 — 9 décembre 2026
 - Nouveauté : les polices sont hébergées avec l'appli, plus aucune connexion à Google Fonts.
 

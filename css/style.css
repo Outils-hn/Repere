@@ -164,3 +164,7 @@ kbd {
 /* Petite fete quand tout est verifie */
 @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.08); } 100% { transform: scale(1); } }
 .pop { animation: pop .5s ease; }
+
+/* Plan : pas de selection de texte ni de glisser natif pendant les gestes */
+.zone .scroll, #svg { user-select: none; -webkit-user-select: none; -webkit-user-drag: none; }
+#svg { touch-action: none; }
