@@ -1,5 +1,9 @@
 # Journal des versions — Repère
 
+## 2.1 — 10 décembre 2026
+- Nouveauté : Repère a le mode clair / sombre, comme les autres applis (le choix est commun à toutes).
+- Nouveauté : le nom de l'appli en haut ouvre la liste des autres applis, pour passer de l'une à l'autre.
+
 ## 2.0 — 9 décembre 2026
 - Nouveauté : Repère s'ouvre à toute l'équipe. Avec le compte Index, les couleurs d'un plan sont partagées : chacun voit le même synoptique à jour pour le même PDF.
 - Le PDF ne quitte jamais l'ordinateur : seuls les tâches, les zones coloriées, les pages vérifiées et la place de la légende sont enregistrés.
