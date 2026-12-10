@@ -1,5 +1,9 @@
 # Journal des versions — Repère
 
+## 2.4 — 10 décembre 2026
+- Nouveauté : avec l'outil Polygone, Maj cale chaque côté sur un angle droit ou multiple de 15° (comme le trait droit du surligneur).
+- Nouveauté : un petit débordement sur une pièce déjà coloriée ne bloque plus le polygone ni le rectangle. Le blocage ne reste que si la forme est surtout sur du déjà colorié.
+
 ## 2.3 — 10 décembre 2026
 - Nouveauté : l'outil Note (N). Un clic pose une étiquette de texte ou une pastille numérotée (la remarque s'écrit alors dans la légende). En glissant depuis une pièce vers un coin libre, tu ajoutes une flèche. Les notes se déplacent, se modifient (double-clic), s'effacent (Suppr), sont partagées avec l'équipe et apparaissent dans le PDF exporté.
 
