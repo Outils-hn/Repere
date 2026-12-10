@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '2.1';
+const VERSION = '2.2';
 // Palette pensee pour l'impression : teintes et clartes bien differentes (pas d'orange a cote du rouge)
 const COULEURS = ['#E8590C', '#1971C2', '#2F9E44', '#9C36B5', '#F59F00', '#0C8599', '#D6336C', '#795548', '#495057', '#94D82D'];
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -88,6 +88,27 @@ const SB_URL = 'https://dtxgvwaqjmmffiiohika.supabase.co';
 const SB_KEY = 'sb_publishable_yEWGxFFSLTE1lJRXnFUmpg_dMwa6LxW';
 const SESSION_KEY = 'sb-dtxgvwaqjmmffiiohika-auth-token';
 const lireSession = () => { try { const s = JSON.parse(localStorage.getItem(SESSION_KEY)); return s && s.access_token ? s : null; } catch (e) { return null; } };
+
+// ---------- Compte + recherche (comme les autres applis) ----------
+function nomAffiche(u) {
+  const m = (u && u.user_metadata) || {};
+  const txt = (v) => (typeof v === 'string' ? v.trim() : '');
+  const maj = (s) => s.toLowerCase().replace(/(^|[\s'-])(\p{L})/gu, (_x, a, b) => a + b.toUpperCase());
+  let prenom = txt(m.first_name), nom = txt(m.last_name);
+  if (!prenom || !nom) { const mots = txt(m.display_name).split(/\s+/).filter(Boolean); if (mots.length >= 2) { prenom = mots.slice(0, -1).join(' '); nom = mots[mots.length - 1]; } }
+  return prenom && nom ? `${maj(prenom)} ${nom.toLocaleUpperCase('fr')}` : '';
+}
+(function afficherCompte() {
+  const s = lireSession();
+  $('etatCompte').textContent = s ? (nomAffiche(s.user) || s.user?.email || '') : '';
+  $('etatCompte').title = s ? (s.user?.email || '') : '';
+  $('etatCompte').classList.toggle('on', !!s);
+})();
+// La garde de connexion s'occupe de l'ecran de connexion : se deconnecter = effacer la session et recharger
+$('compteBtn').addEventListener('click', () => { try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ } location.reload(); });
+const ouvrirRecherche = () => window.open('https://outils-hn.github.io/#recherche', 'outils-accueil');
+$('rechercheBtn').addEventListener('click', ouvrirRecherche);
+document.addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ouvrirRecherche(); } });
 async function jeton() {
   const s = lireSession(); if (!s) return null;
   if ((s.expires_at || 0) > Date.now() / 1000 + 30) return s.access_token;
