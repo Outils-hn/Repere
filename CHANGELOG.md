@@ -1,5 +1,10 @@
 # Journal des versions — Repère
 
+## 2.7 — 10 décembre 2026
+- Nouveauté : pendant un polygone, clic droit ouvre un petit menu (Valider le contour, Valider par-dessus, Retirer le dernier point, Annuler). Retour arrière retire le dernier point, Alt+Entrée valide par-dessus.
+- Nouveauté : outil « Retoucher » (touche C, dans le menu Formes) : clic sur une pièce, puis on glisse ses points pour corriger son contour. Les petits points au milieu des côtés ajoutent un point, double-clic sur un point le retire, Maj cale l'angle.
+- Nouveauté : le lasso et le surligneur découpent aussi les zones qui chevauchent du déjà colorié (comme le polygone et le rectangle).
+
 ## 2.6 — 10 décembre 2026
 - Nouveauté : quand un polygone ou un rectangle déborde un peu sur une pièce déjà coloriée, il est découpé : seule la partie libre est coloriée. Plus de bande plus foncée entre deux pièces. Avec Alt, la forme reste entière (par-dessus).
 

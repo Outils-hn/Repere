@@ -7,7 +7,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Repère · Synoptique des plans</title>
   <meta name="description" content="Colorier les pièces d'un plan PDF par tâche, sans réimprimer.">
-  <link rel="stylesheet" href="css/style.css?v=2.6">
+  <link rel="stylesheet" href="css/style.css?v=2.7">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23C026D3'/%3E%3Cpath d='M9 22l5-12 4 8 2-4 3 8' stroke='white' stroke-width='2.4' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 </head>
 <body>
@@ -88,6 +88,7 @@
             <div class="menu" id="menuFormes" hidden>
               <button class="outil" data-outil="poly" title="Clics aux angles, double-clic pour finir (P)">Polygone <kbd>P</kbd></button>
               <button class="outil" data-outil="rect" title="Rectangle (R)">Rectangle <kbd>R</kbd></button>
+              <button class="outil" data-outil="contour" title="Retoucher : clic sur une pièce, glisser ses points ou les petits points au milieu des côtés (Maj = angle, double-clic sur un point = le retirer) (C)">Retoucher <kbd>C</kbd></button>
             </div>
           </div>
         </div>
@@ -132,7 +133,7 @@
           <div class="notes" id="notes"><svg id="nFleches" xmlns="http://www.w3.org/2000/svg"></svg></div>
           <div class="legende" id="legende" hidden title="Glisser pour déplacer la légende · double-clic pour la replacer automatiquement"></div>
           <svg id="svg" xmlns="http://www.w3.org/2000/svg">
-            <g id="calque"><g id="gPieces"></g><g id="gReste"></g><g id="gSurvol"></g><g id="gTrace"></g></g>
+            <g id="calque"><g id="gPieces"></g><g id="gReste"></g><g id="gSurvol"></g><g id="gTrace"></g><g id="gPoignees"></g></g>
           </svg>
         </div>
       </div>
@@ -147,7 +148,7 @@
       <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> Annuler</span><span><kbd>X</kbd> Ce qui reste</span><span><kbd>Alt</kbd>+clic Changer de tâche</span><span>Clic droit Pipette</span><span><kbd>Espace</kbd>+glisser Déplacer</span>
       <button class="lien" id="btnAide" title="Tous les gestes et raccourcis (?)">Aide et raccourcis</button>
     </div>
-    <div class="info">Repère <span id="version">v2.6</span> · <a href="CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> · 2026 · Hugo N.</div>
+    <div class="info">Repère <span id="version">v2.7</span> · <a href="CHANGELOG.md" target="_blank" rel="noopener">Nouveautés</a> · 2026 · Hugo N.</div>
   </footer>
 
   <dialog id="dlgStatuts" class="fenetre">
@@ -168,6 +169,7 @@
       <li>Choisis une tâche (ou touche <kbd>1</kbd>–<kbd>9</kbd>).</li>
       <li><b>Clic</b> dans une pièce pour la colorier, <b>Maj+clic</b> pour ajouter une zone à la même pièce.</li>
       <li><b>Surligneur</b> ou <b>lasso</b> pour les vis et petites pièces ; <b>Formes</b> pour un polygone ou un rectangle libre.</li>
+      <li><b>Polygone</b> : <b>Entrée</b> ou <b>clic droit &gt; Valider</b> pour finir, <b>Retour arrière</b> pour retirer le dernier point. <b>Retoucher</b> (C) : clic sur une pièce, puis glisse ses points (ou les petits points au milieu des côtés pour en ajouter) ; double-clic sur un point pour le retirer.</li>
       <li>Une pièce coloriée est verrouillée : <b>Alt+clic</b> pour la changer de tâche, <b>clic droit</b> pour reprendre sa tâche.</li>
       <li><b>Ce qui reste</b> montre en rouge ce qui n'est pas encore colorié (clic droit pour ignorer une zone, ex. le cartouche).</li>
       <li>Statut d'une tâche : clic sur son étiquette. Liste modifiable avec le bouton « Statuts ».</li>
@@ -176,7 +178,7 @@
     </ol>
     <div class="raccourcis-tous">
       <span><kbd>F</kbd> Pièce</span><span><kbd>S</kbd> Surligneur</span><span><kbd>[</kbd> <kbd>]</kbd> Taille du surligneur</span><span><kbd>Maj</kbd> Trait droit</span><span><kbd>Alt</kbd> Trait brut</span>
-      <span><kbd>L</kbd> Lasso</span><span><kbd>P</kbd> Polygone</span><span><kbd>R</kbd> Rectangle</span><span><kbd>G</kbd> Gomme</span>
+      <span><kbd>L</kbd> Lasso</span><span><kbd>P</kbd> Polygone</span><span><kbd>R</kbd> Rectangle</span><span><kbd>G</kbd> Gomme</span><span><kbd>C</kbd> Retoucher</span><span><kbd>⌫</kbd> Retirer le dernier point</span>
       <span><kbd>1</kbd>–<kbd>9</kbd> Tâche</span><span><kbd>I</kbd> Isoler la tâche</span><span><kbd>X</kbd> Ce qui reste</span><span><kbd>H</kbd> Masquer les couleurs</span>
       <span><kbd>Ctrl</kbd>+<kbd>Z</kbd> Annuler</span><span><kbd>Ctrl</kbd>+<kbd>Y</kbd> Rétablir</span><span><kbd>V</kbd> Page vérifiée</span><span><kbd>PgUp</kbd> <kbd>PgDn</kbd> Pages</span>
       <span><kbd>Ctrl</kbd>+molette Zoom</span><span><kbd>0</kbd> Ajuster</span><span><kbd>Espace</kbd>+glisser Déplacer</span><span><kbd>E</kbd> Exporter</span><span><kbd>O</kbd> Ouvrir</span><span><kbd>?</kbd> Aide</span>
@@ -184,6 +186,6 @@
     <form method="dialog"><button class="btn large">Fermer</button></form>
   </dialog>
 
-  <script type="module" src="js/app.js?v=2.6"></script>
+  <script type="module" src="js/app.js?v=2.7"></script>
 </body>
 </html>
