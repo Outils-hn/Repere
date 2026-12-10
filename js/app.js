@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '2.3';
+const VERSION = '2.4';
 // Palette pensee pour l'impression : teintes et clartes bien differentes (pas d'orange a cote du rouge)
 const COULEURS = ['#E8590C', '#1971C2', '#2F9E44', '#9C36B5', '#F59F00', '#0C8599', '#D6336C', '#795548', '#495057', '#94D82D'];
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -1027,16 +1027,33 @@ function zoneColoriee(R, l) {
   return !!pt && dejaColorie(pt[0], pt[1]);
 }
 // Une forme libre (rectangle, polygone) chevauche-t-elle une piece deja coloriee ?
+// Tolerance : un petit debordement (quelques mm) sur une piece voisine ne bloque pas.
+// On bloque seulement si la forme est surtout sur du deja colorie, ou si elle englobe en grande partie une piece coloriee.
 function chevauche(poly) {
+  const xs = poly.filter((_v, i) => i % 2 === 0), ys = poly.filter((_v, i) => i % 2 === 1);
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  const N = 24;
+  let dedansN = 0, couvert = 0;
+  for (let a = 0; a < N; a++) {
+    for (let b = 0; b < N; b++) {
+      const x = x0 + ((a + 0.5) / N) * (x1 - x0), y = y0 + ((b + 0.5) / N) * (y1 - y0);
+      if (!dedans(x, y, poly)) continue;
+      dedansN++;
+      if (dejaColorie(x, y)) couvert++;
+    }
+  }
+  if (dedansN && couvert / dedansN > 0.5) return true;
+  // une piece coloriee presque entierement dans la nouvelle forme : elle serait recouverte
   for (const p of piecesPage()) {
     for (const q of p.polys) {
-      for (let i = 0; i < q.length; i += 2) if (dedans(q[i], q[i + 1], poly)) return true;
-      for (let i = 0; i < poly.length; i += 2) if (dedans(poly[i], poly[i + 1], q)) return true;
+      let n = 0;
+      for (let i = 0; i < q.length; i += 2) if (dedans(q[i], q[i + 1], poly)) n++;
+      if (n * 2 >= q.length / 2 && n > 0) return true;
     }
   }
   return false;
 }
-const toastVerrou = () => toast('Déjà colorié : Alt pour passer par-dessus (Alt+clic pour changer une pièce de tâche).');
+const toastVerrou = () => toast('Surtout sur du déjà colorié : Alt pour passer par-dessus (Alt+clic pour changer une pièce de tâche).');
 
 // ---------- Outils souris ----------
 let trace = null;      // lasso / polygone / rectangle en cours
@@ -1143,7 +1160,9 @@ function brancherSouris() {
       // clic sur le premier point : on ferme
       const t = tolerance() * 1.5;
       if (trace.pts.length >= 6 && Math.hypot(x - trace.pts[0], y - trace.pts[1]) < t) { finirPoly(); return; }
-      trace.pts.push(x, y);
+      // Maj : le segment prend l'angle le plus proche (0, 15, 30, 45, 90 degres...)
+      const [px, py] = ev.shiftKey ? accrocheAngle(trace.pts, x, y) : [x, y];
+      trace.pts.push(px, py);
     }
     majTrace();
   });
@@ -1172,7 +1191,7 @@ function brancherSouris() {
         const n = trace.pts.length;
         if (Math.hypot(x - trace.pts[n - 2], y - trace.pts[n - 1]) > tolerance() / 3) trace.pts.push(x, y);
       } else if (trace.genre === 'rect' && ev.buttons & 1) trace.fin = [x, y];
-      else if (trace.genre === 'poly') trace.souris = [x, y];
+      else if (trace.genre === 'poly') trace.souris = ev.shiftKey ? accrocheAngle(trace.pts, x, y) : [x, y];
       majTrace(); return;
     }
     survolerA(x, y, ev);
@@ -1318,6 +1337,14 @@ function lisser(p, eps) {
   return out;
 }
 
+// Maj pendant le polygone : le point suivant est cale sur un angle multiple de 15 degres depuis le point precedent
+function accrocheAngle(pts, x, y) {
+  const n = pts.length;
+  if (n < 2) return [x, y];
+  const x0 = pts[n - 2], y0 = pts[n - 1], L = Math.hypot(x - x0, y - y0);
+  const a = Math.round(Math.atan2(y - y0, x - x0) / (Math.PI / 12)) * (Math.PI / 12);
+  return [x0 + L * Math.cos(a), y0 + L * Math.sin(a)];
+}
 function finirPoly() {
   const p = trace?.pts || [];
   trace = null; majTrace();
