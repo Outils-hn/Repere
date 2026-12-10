@@ -211,3 +211,65 @@ export function nomCalque(c) {
   if (dico[s.toUpperCase()]) return dico[s.toUpperCase()];
   return s.charAt(0).toUpperCase() + s.slice(1).toLowerCase();
 }
+
+// ---------- Decoupe : S moins C (polygones simples, y compris concaves) ----------
+// Methode « arrangement » : on coupe les aretes de S et de C a leurs croisements, on garde les aretes de S
+// hors de C et celles de C dans S (retournees), puis on les rechaine en contours.
+// Renvoie la liste des contours [x0,y0,x1,y1,...] (les trous sont ignores), ou null si le calcul echoue
+// (l'appelant garde alors la forme d'origine).
+const signee = (p) => { let s = 0; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length; s += p[i] * p[j + 1] - p[j] * p[i + 1]; } return s / 2; };
+const sens = (p) => (signee(p) < 0 ? Array.from({ length: p.length / 2 }, (_v, k) => [p[p.length - 2 - 2 * k], p[p.length - 1 - 2 * k]]).flat() : p);
+export function soustraire(S0, C0) {
+  const S = sens(S0), C = sens(C0);
+  const nS = S.length / 2, nC = C.length / 2;
+  const sub = (n) => Array.from({ length: n }, () => []); // points de coupe par arete : {t, x, y}
+  const cs = sub(nS), cc = sub(nC);
+  const EPS = 1e-9;
+  for (let i = 0; i < nS; i++) {
+    const ax = S[2 * i], ay = S[2 * i + 1], bx = S[(2 * i + 2) % S.length], by = S[(2 * i + 3) % S.length];
+    for (let j = 0; j < nC; j++) {
+      const cx = C[2 * j], cy = C[2 * j + 1], dx = C[(2 * j + 2) % C.length], dy = C[(2 * j + 3) % C.length];
+      const rx = bx - ax, ry = by - ay, sx = dx - cx, sy = dy - cy;
+      const den = rx * sy - ry * sx;
+      if (Math.abs(den) < EPS) continue; // paralleles
+      const t = ((cx - ax) * sy - (cy - ay) * sx) / den, u = ((cx - ax) * ry - (cy - ay) * rx) / den;
+      if (t <= 1e-7 || t >= 1 - 1e-7 || u <= 1e-7 || u >= 1 - 1e-7) continue;
+      const x = ax + t * rx, y = ay + t * ry;
+      cs[i].push({ t, x, y }); cc[j].push({ t: u, x, y });
+    }
+  }
+  const aretes = [];
+  const morceaux = (P, n, coupes) => {
+    const res = [];
+    for (let i = 0; i < n; i++) {
+      const pts = [[P[2 * i], P[2 * i + 1]], ...coupes[i].sort((a, b) => a.t - b.t).map((c) => [c.x, c.y]), [P[(2 * i + 2) % P.length], P[(2 * i + 3) % P.length]]];
+      for (let k = 0; k < pts.length - 1; k++) res.push([pts[k], pts[k + 1]]);
+    }
+    return res;
+  };
+  const milieu = ([a, b]) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  for (const e of morceaux(S, nS, cs)) { const m = milieu(e); if (!dedans(m[0], m[1], C)) aretes.push(e); }
+  for (const e of morceaux(C, nC, cc)) { const m = milieu(e); if (dedans(m[0], m[1], S)) aretes.push([e[1], e[0]]); }
+  if (!aretes.length) return [];
+  const cle = (p) => `${Math.round(p[0] * 1e5)},${Math.round(p[1] * 1e5)}`;
+  const depart = new Map();
+  aretes.forEach((e, i) => { const k = cle(e[0]); if (!depart.has(k)) depart.set(k, []); depart.get(k).push(i); });
+  const pris = new Array(aretes.length).fill(false);
+  const contours = [];
+  for (let i0 = 0; i0 < aretes.length; i0++) {
+    if (pris[i0]) continue;
+    const pts = [];
+    let i = i0;
+    for (let garde = 0; garde < aretes.length + 2; garde++) {
+      pris[i] = true; pts.push(aretes[i][0][0], aretes[i][0][1]);
+      const suite = (depart.get(cle(aretes[i][1])) || []).find((k) => !pris[k]);
+      if (suite === undefined) {
+        if (cle(aretes[i][1]) !== cle(aretes[i0][0])) return null; // contour non ferme : on abandonne
+        break;
+      }
+      i = suite;
+    }
+    if (pts.length >= 6 && signee(pts) > 1e-6) contours.push(pts); // les trous (sens inverse) sont ignores
+  }
+  return contours;
+}
