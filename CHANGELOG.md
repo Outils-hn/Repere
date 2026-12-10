@@ -1,5 +1,8 @@
 # Journal des versions — Repère
 
+## 2.5 — 10 décembre 2026
+- Correction : le lasso ne colorie plus deux fois la même vis ou le même trait (ce qui donnait une couleur plus foncée). Un second passage dessus dit « déjà colorié ».
+
 ## 2.4 — 10 décembre 2026
 - Nouveauté : avec l'outil Polygone, Maj cale chaque côté sur un angle droit ou multiple de 15° (comme le trait droit du surligneur).
 - Nouveauté : un petit débordement sur une pièce déjà coloriée ne bloque plus le polygone ni le rectangle. Le blocage ne reste que si la forme est surtout sur du déjà colorié.

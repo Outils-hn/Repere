@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '2.4';
+const VERSION = '2.5';
 // Palette pensee pour l'impression : teintes et clartes bien differentes (pas d'orange a cote du rouge)
 const COULEURS = ['#E8590C', '#1971C2', '#2F9E44', '#9C36B5', '#F59F00', '#0C8599', '#D6336C', '#795548', '#495057', '#94D82D'];
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -1090,6 +1090,11 @@ function boiteLasso(p) {
   for (let i = 0; i < p.length; i += 2) { a = Math.min(a, p[i]); c = Math.max(c, p[i]); b = Math.min(b, p[i + 1]); d = Math.max(d, p[i + 1]); }
   return [a, b, c, d];
 }
+// Ce trait ou ce contour existe-t-il deja dans une piece de la page ? (memes points, a 0,6 pt pres)
+function dejaPris(pts) {
+  const meme = (q) => q.length === pts.length && q.every((v, i) => Math.abs(v - pts[i]) < 0.6);
+  return piecesPage().some((p) => p.polys.some(meme) || p.traits.some(meme));
+}
 function finirLasso(poly) {
   const info = E.pages.get(E.page);
   if (aire(poly) < 1) return;
@@ -1100,6 +1105,7 @@ function finirLasso(poly) {
   const polys = [], traits = [];
   let sautees = 0;
   const libre = (f) => {
+    if (!forcer && dejaPris(f.pts)) { sautees++; return false; } // vis ou trait deja colorie (meme avec un lasso)
     if (forcer || !f.ferme) return true;
     const [a, b, c, d] = boiteLasso(f.pts), cx = (a + c) / 2, cy = (b + d) / 2;
     if (dedans(cx, cy, f.pts) && dejaColorie(cx, cy)) { sautees++; return false; }
@@ -1115,7 +1121,7 @@ function finirLasso(poly) {
     const c = contourZone(R, l);
     const pi = pointsInterieurs(R)[l];
     if (pi && fs.some((f) => f.ferme && dedans(pi[0], pi[1], f.pts))) continue; // deja prise par sa forme
-    if (!forcer && zoneColoriee(R, l)) { sautees++; continue; } // verrou
+    if (!forcer && (zoneColoriee(R, l) || dejaPris(c))) { sautees++; continue; } // verrou
     let ok = true;
     for (let i = 0; i < c.length && ok; i += 2) ok = dedans(c[i], c[i + 1], poly);
     if (ok) polys.push(c);
