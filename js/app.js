@@ -228,7 +228,7 @@ function apresChangement() {
   if (!E.taches.find((t) => t.id === E.tacheActive)) E.tacheActive = E.taches[0]?.id || null;
   if (E.isole && !E.taches.find((t) => t.id === E.isole)) E.isole = null;
   if (E.pieces.length) $('reprise').hidden = true; // on a commence a colorier : plus de proposition
-  sauver(); dessinerPieces(); dessinerNotes(); dessinerLegende(); rendreTaches(); rendreAvance(); majBoutons();
+  sauver(); dessinerPieces(); dessinerPoignees(); dessinerNotes(); dessinerLegende(); rendreTaches(); rendreAvance(); majBoutons();
 }
 
 // ---------- Taches ----------
@@ -496,7 +496,7 @@ function appliquerZoom(ancre) {
   const k = E.base * E.zoom;
   f.style.width = `${W * k}px`; f.style.height = `${H * k}px`;
   f.style.setProperty('--k', k); // echelle px par point : la legende a l'ecran a la meme taille que dans l'export
-  $('txtZoom').textContent = `${Math.round(E.zoom * 100)} %`;
+  $('txtZoom').textContent = `${Math.round(E.zoom * 100)} %`; dessinerPoignees();
   if (rel) {
     const r = f.getBoundingClientRect();
     sc.scrollLeft += r.left + rel.fx * r.width - rel.x;
@@ -1075,6 +1075,69 @@ function decouperSurColorie(poly) {
 }
 const toastVerrou = () => toast('Surtout sur du déjà colorié : Alt pour passer par-dessus (Alt+clic pour changer une pièce de tâche).');
 
+// ---------- Retoucher un contour (poignees) ----------
+const POIGNEES_MAX = 80; // au-dela (pieces detectees tres detaillees) : trop de points pour etre utile
+let poignee = null;      // poignee en cours de deplacement
+function pieceContour() { const p = E.pieces.find((q) => q.id === E.contourSel); return p && p.page === E.page ? p : null; }
+function dessinerPoignees() {
+  const g = $('gPoignees'); if (!g) return;
+  g.innerHTML = '';
+  const p = E.outil === 'contour' ? pieceContour() : null;
+  if (!p) return;
+  const r = 5 / (E.base * E.zoom);
+  const pt = (x, y, pi, i, mid) => {
+    const c = document.createElementNS(SVGNS, 'circle');
+    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', mid ? r * 0.6 : r);
+    c.setAttribute('class', 'poignee' + (mid ? ' mid' : '')); c.dataset.pi = pi; c.dataset.i = i; if (mid) c.dataset.mid = 1;
+    g.appendChild(c);
+  };
+  p.polys.forEach((poly, pi) => {
+    const n = poly.length / 2; if (n > POIGNEES_MAX) return;
+    for (let i = 0; i < n; i++) { const j = (i + 1) % n; pt((poly[2 * i] + poly[2 * j]) / 2, (poly[2 * i + 1] + poly[2 * j + 1]) / 2, pi, i, true); }
+    for (let i = 0; i < n; i++) pt(poly[2 * i], poly[2 * i + 1], pi, i, false);
+  });
+}
+function clicContour(ev) {
+  const svg = $('svg'), [x, y] = versPdf(ev);
+  ev.preventDefault();
+  const h = ev.target.closest?.('.poignee'), p = pieceContour();
+  if (h && p) {
+    poignee = { p, pi: +h.dataset.pi, i: +h.dataset.i, mid: !!h.dataset.mid, fait: false };
+    svg.setPointerCapture(ev.pointerId); return;
+  }
+  const q = pieceSous(x, y);
+  E.contourSel = q ? q.id : null;
+  if (q && q.polys.every((poly) => poly.length / 2 > POIGNEES_MAX)) toast('Contour trop détaillé pour être retouché point par point : refais-le avec le polygone.');
+  dessinerPoignees();
+}
+function deplacerPoignee(ev) {
+  const h = poignee, poly = h.p.polys[h.pi]; if (!poly) return;
+  let [x, y] = versPdf(ev);
+  if (!h.fait) { memoriser(); if (h.mid) { poly.splice(2 * (h.i + 1), 0, x, y); h.i += 1; } h.fait = true; }
+  if (ev.shiftKey) { // Maj : angle cale sur le point precedent
+    const n = poly.length / 2, pr = (h.i + n - 1) % n;
+    [x, y] = accrocheAngle([poly[2 * pr], poly[2 * pr + 1]], x, y);
+  }
+  poly[2 * h.i] = x; poly[2 * h.i + 1] = y;
+  dessinerPieces(); dessinerPoignees();
+}
+function finirPoignee() {
+  const h = poignee; poignee = null;
+  if (h?.fait) apresChangement();
+}
+function supprimerSommet(ev) {
+  const p = pieceContour(); if (!p) return;
+  const [x, y] = versPdf(ev), r = 8 / (E.base * E.zoom); // le glissement capte la souris : on cherche le sommet le plus proche
+  for (const poly of p.polys) {
+    if (poly.length / 2 > POIGNEES_MAX) continue;
+    for (let i = 0; i < poly.length; i += 2) {
+      if (Math.hypot(poly[i] - x, poly[i + 1] - y) > r) continue;
+      if (poly.length / 2 <= 3) { toast('Un contour garde au moins 3 points.'); return; }
+      memoriser(); poly.splice(i, 2); apresChangement(); return;
+    }
+  }
+}
+
 // ---------- Outils souris ----------
 let trace = null;      // lasso / polygone / rectangle en cours
 let pan = null, espace = false;
@@ -1151,8 +1214,10 @@ function finirLasso(poly) {
     if (!forcer && dejaColorie((a + c) / 2, (b + d) / 2)) { sautees++; continue; }
     polys.push([a, b, c, b, c, d, a, d]);
   }
-  if (!polys.length && !traits.length) { if (sautees) toastVerrou(); return; }
-  ajouterPiece({ genre: 'lasso', polys, traits });
+  // une zone a moitie sous du deja colorie est coupee (comme polygone et rectangle) ; Alt = tout garder
+  const coupes = forcer ? polys : polys.flatMap((q) => decouperSurColorie(q));
+  if (!coupes.length && !traits.length) { if (sautees || polys.length) toastVerrou(); return; }
+  ajouterPiece({ genre: 'lasso', polys: coupes, traits });
 }
 
 function brancherSouris() {
@@ -1166,6 +1231,8 @@ function brancherSouris() {
     }
     if (ev.button !== 0) return;
     if (E.outil === 'note') return; // gere par brancherNotes
+    if (E.outil === 'contour') { clicContour(ev); return; }
+    if (menuOuvert) { menuOuvert = false; return; } // ce clic ne fait que fermer le menu
     forcer = ev.altKey;
     ev.preventDefault(); // evite qu'un texte selectionne ailleurs parte en glisser-deposer
     window.getSelection()?.removeAllRanges();
@@ -1194,6 +1261,7 @@ function brancherSouris() {
   });
 
   svg.addEventListener('pointermove', (ev) => {
+    if (poignee) { deplacerPoignee(ev); return; }
     if (pan) {
       sc.scrollLeft = pan.l - (ev.clientX - pan.x); sc.scrollTop = pan.t - (ev.clientY - pan.y); return;
     }
@@ -1224,6 +1292,7 @@ function brancherSouris() {
   });
 
   svg.addEventListener('pointerup', (ev) => {
+    if (poignee) { finirPoignee(); return; }
     forcer = forcer || ev.altKey;
     if (pan) { pan = null; sc.classList.remove('glisse'); return; }
     if (!trace || ev.button !== 0) {
@@ -1258,6 +1327,7 @@ function brancherSouris() {
   // changement de fenetre...) : on termine proprement, sinon la gomme continuerait
   // d'effacer au simple survol et rien ne serait enregistre.
   svg.addEventListener('pointercancel', () => {
+    if (poignee) { finirPoignee(); return; }
     if (pan) { pan = null; sc.classList.remove('glisse'); return; }
     if (!trace || trace.genre === 'poly') return;
     const t = trace; trace = null; majTrace();
@@ -1265,10 +1335,11 @@ function brancherSouris() {
   });
   // pas de glisser-deposer natif ni de selection de texte depuis le plan
   svg.addEventListener('dragstart', (ev) => ev.preventDefault());
-  svg.addEventListener('dblclick', () => { if (trace?.genre === 'poly') finirPoly(); });
+  svg.addEventListener('dblclick', (ev) => { if (E.outil === 'contour') { supprimerSommet(ev); return; } if (trace?.genre === 'poly') finirPoly(); });
   svg.addEventListener('contextmenu', (ev) => {
     if (!E.doc) return;
     ev.preventDefault();
+    if (trace?.genre === 'poly' && trace.pts.length) { menuContour(ev.clientX, ev.clientY); return; }
     if (E.reste) { ignorerZone(...versPdf(ev)); return; }
     // pipette : reprendre la tache de la piece cliquee
     const p = pieceSous(...versPdf(ev));
@@ -1312,7 +1383,7 @@ function surlignageIntelligent(pts, ep, brut) {
     // la moitie de la zone est sous le trait : c'est elle qu'on voulait colorier
     if (n / R.infos[l].aire < 0.5) continue;
     if (zoneColoriee(R, l)) { sautees++; continue; } // verrou : deja coloriee
-    polys.push(contourZone(R, l));
+    polys.push(...decouperSurColorie(contourZone(R, l))); // coupee si elle chevauche du deja colorie
   }
   if (!polys.length) {
     if (sautees) { toastVerrou(); return null; } // tout etait deja colorie : rien a ajouter
@@ -1373,6 +1444,37 @@ function accrocheAngle(pts, x, y) {
   const x0 = pts[n - 2], y0 = pts[n - 1], L = Math.hypot(x - x0, y - y0);
   const a = Math.round(Math.atan2(y - y0, x - x0) / (Math.PI / 12)) * (Math.PI / 12);
   return [x0 + L * Math.cos(a), y0 + L * Math.sin(a)];
+}
+// Petit menu du clic droit pendant un polygone
+function fermerMenuContour() { document.getElementById('menuContour')?.remove(); }
+let menuOuvert = false;
+function menuContour(cx, cy) {
+  fermerMenuContour(); menuOuvert = true;
+  const m = document.createElement('div'); m.id = 'menuContour'; m.className = 'menu-ctx';
+  const ligne = (txt, touche, off, fn) => {
+    const b = document.createElement('button'); b.type = 'button'; b.disabled = off;
+    b.innerHTML = `<span>${txt}</span><kbd>${touche}</kbd>`;
+    b.addEventListener('click', () => { fermerMenuContour(); menuOuvert = false; fn(); });
+    m.appendChild(b);
+  };
+  const n = trace.pts.length / 2;
+  ligne('Valider le contour', 'Entrée', n < 3, () => { forcer = false; finirPoly(); });
+  ligne('Valider par-dessus', 'Alt+Entrée', n < 3, () => { forcer = true; finirPoly(); });
+  ligne('Retirer le dernier point', '⌫', false, retirerDernierPoint);
+  ligne('Annuler le polygone', 'Échap', false, () => { trace = null; majTrace(); });
+  document.body.appendChild(m);
+  const r = m.getBoundingClientRect();
+  m.style.left = Math.min(cx, innerWidth - r.width - 8) + 'px'; m.style.top = Math.min(cy, innerHeight - r.height - 8) + 'px';
+  setTimeout(() => {
+    const ferme = (e) => { if (e.type === 'keydown' && e.key !== 'Escape') return; if (e.target?.closest?.('#menuContour')) return; fermerMenuContour(); setTimeout(() => { menuOuvert = false; }, 0); document.removeEventListener('pointerdown', ferme, true); document.removeEventListener('keydown', ferme, true); };
+    document.addEventListener('pointerdown', ferme, true); document.addEventListener('keydown', ferme, true);
+  });
+}
+function retirerDernierPoint() {
+  if (trace?.genre !== 'poly') return;
+  trace.pts.splice(-2, 2);
+  if (!trace.pts.length) trace = null;
+  majTrace();
 }
 function finirPoly() {
   const p = trace?.pts || [];
@@ -1685,8 +1787,10 @@ function choisirOutil(o) {
   $('feuille').classList.toggle('gomme', o === 'gomme');
   $('groupeEp').hidden = o !== 'surligneur';
   $('groupeNote').hidden = o !== 'note'; $('feuille').classList.toggle('mode-note', o === 'note');
+  if (o !== 'contour') E.contourSel = null;
+  $('feuille').classList.toggle('mode-contour', o === 'contour'); dessinerPoignees();
   if (o !== 'note') { E.noteSel = null; fermerEditeur(); dessinerNotes(); }
-  $('btnFormes').classList.toggle('contient', o === 'poly' || o === 'rect');
+  $('btnFormes').classList.toggle('contient', o === 'poly' || o === 'rect' || o === 'contour');
   $('menuFormes').hidden = true;
 }
 function majBoutons() {
@@ -1707,11 +1811,16 @@ function brancherClavier() {
     if (document.querySelector('dialog[open]')) return; // fenetre ouverte : pas de raccourcis
     if (ev.target.closest('input, textarea')) { if (ev.key === 'Escape') ev.target.blur(); return; }
     const k = ev.key.toLowerCase();
+    // polygone en cours : Entree valide (Alt = par-dessus), Retour arriere / Ctrl+Z retirent le dernier point
+    if (trace?.genre === 'poly') {
+      if (k === 'enter') { ev.preventDefault(); forcer = ev.altKey; finirPoly(); return; }
+      if (k === 'backspace' || ((ev.ctrlKey || ev.metaKey) && k === 'z' && !ev.shiftKey)) { ev.preventDefault(); retirerDernierPoint(); return; }
+    }
     if (ev.code === 'Space') { if (!espace) { espace = true; $('scroll').classList.add('main'); } ev.preventDefault(); return; }
     if ((ev.ctrlKey || ev.metaKey) && k === 'z' && !ev.shiftKey) { ev.preventDefault(); annuler(); return; }
     if ((ev.ctrlKey || ev.metaKey) && (k === 'y' || (k === 'z' && ev.shiftKey))) { ev.preventDefault(); retablir(); return; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    const outils = { f: 'forme', s: 'surligneur', l: 'lasso', p: 'poly', r: 'rect', g: 'gomme', n: 'note' };
+    const outils = { f: 'forme', s: 'surligneur', l: 'lasso', p: 'poly', r: 'rect', g: 'gomme', n: 'note', c: 'contour' };
     if (outils[k]) choisirOutil(outils[k]);
     else if (k === '[') changerEpaisseur(E.epaisseur / 1.25);
     else if (k === ']') changerEpaisseur(E.epaisseur * 1.25);
@@ -1727,9 +1836,8 @@ function brancherClavier() {
     else if (k === 'pagedown') changerPage(E.page + 1);
     else if (k === 'pageup') changerPage(E.page - 1);
     else if ((k === 'delete' || k === 'backspace') && E.noteSel) supprimerNote(E.noteSel);
-    else if (k === 'escape') { if (E.noteSel) { E.noteSel = null; dessinerNotes(); } trace = null; majTrace(); $('menuFormes').hidden = true; }
+    else if (k === 'escape') { if (E.contourSel) { E.contourSel = null; dessinerPoignees(); } if (E.noteSel) { E.noteSel = null; dessinerNotes(); } trace = null; majTrace(); $('menuFormes').hidden = true; }
     else if (k === '?') $('dlgAide').showModal();
-    else if (k === 'enter' && trace?.genre === 'poly') { forcer = ev.altKey; finirPoly(); }
     else if (/^[1-9]$/.test(k) && E.taches[+k - 1]) { E.tacheActive = E.taches[+k - 1].id; rendreTaches(); }
   });
   document.addEventListener('keyup', (ev) => {
