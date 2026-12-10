@@ -1,5 +1,8 @@
 # Journal des versions — Repère
 
+## 2.2 — 10 décembre 2026
+- Nouveauté : le bandeau du haut est le même que dans les autres applis (compte, Rechercher avec Ctrl+K, Se déconnecter, thème). Le nom du fichier et les boutons Ouvrir / Exporter passent juste en dessous.
+
 ## 2.1 — 10 décembre 2026
 - Nouveauté : Repère a le mode clair / sombre, comme les autres applis (le choix est commun à toutes).
 - Nouveauté : le nom de l'appli en haut ouvre la liste des autres applis, pour passer de l'une à l'autre.

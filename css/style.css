@@ -38,16 +38,21 @@ kbd {
   padding: 0 4px; background: var(--carte);
 }
 
-/* Bandeau */
-.bandeau {
-  display: flex; align-items: center; gap: 16px;
-  padding: 10px 18px; border-bottom: 2px solid var(--accent); background: var(--papier);
-}
-.marque { display: flex; align-items: baseline; gap: 10px; }
-.logo { width: 12px; height: 12px; background: var(--accent); border-radius: 3px; align-self: center; }
-.nom { font-weight: 700; font-size: 19px; letter-spacing: -0.02em; }
-.sous { color: var(--gris); font-size: 13px; }
-.fichier { flex: 1; text-align: center; font-size: 13px; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Bandeau commun de la famille (meme que les autres applis) */
+body { border-top: 3px solid var(--accent); }
+.topbar { background: var(--papier); border-bottom: 1px solid var(--filet); position: relative; z-index: 60; }
+.topbar-in { padding: 0 32px; height: 56px; display: flex; align-items: center; gap: 24px; }
+.brand { display: flex; align-items: center; gap: 10px; }
+.grow { flex: 1; }
+.app-name { margin: 0; font: 600 17px/1 Geist, sans-serif; letter-spacing: -.01em; }
+.pill { height: 32px; padding: 0 12px; border: 1px solid var(--filet); border-radius: 6px; background: var(--carte); color: var(--encre); font: 500 13px/1 Geist, sans-serif; cursor: pointer; }
+.pill:hover { background: var(--survol); }
+.kbd-pill { font: 11px "Geist Mono", ui-monospace, monospace; color: var(--gris); border: 1px solid var(--filet); border-radius: 4px; padding: 0 4px; margin-left: 4px; background: none; }
+.etat-compte { font-size: 12px; color: var(--gris); border: 1px solid var(--filet); border-radius: 999px; padding: 5px 10px; white-space: nowrap; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.etat-compte.on { color: var(--accent); border-color: var(--accent); }
+.etat-compte:empty { display: none; }
+.sousbandeau { display: flex; align-items: center; gap: 16px; padding: 8px 18px; border-bottom: 1px solid var(--filet); background: var(--papier); }
+.fichier { flex: 1; font-size: 13px; color: var(--gris); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .actions-haut { display: flex; gap: 8px; }
 
 .btn {
@@ -247,7 +252,7 @@ body.sans-statut #dlgStatuts .liste-statuts, body.sans-statut #formStatut, body.
 
 /* Selecteur d'applis + bouton de theme (meme reglage "outils-theme" que les autres applis) */
 .apps { position: relative; }
-.apps > summary { list-style: none; display: flex; align-items: baseline; gap: 10px; cursor: pointer; border-radius: 6px; padding: 2px 6px; margin: -2px -6px; }
+.apps > summary { list-style: none; display: flex; align-items: center; gap: 4px; cursor: pointer; border-radius: 6px; padding: 2px 6px; margin: -2px -6px; }
 .apps > summary::-webkit-details-marker { display: none; }
 .apps > summary:hover { background: var(--survol); }
 .apps .chev { color: var(--gris); align-self: center; }
@@ -260,4 +265,3 @@ body.sans-statut #dlgStatuts .liste-statuts, body.sans-statut #formStatut, body.
 .apps-menu .rl { font-size: 12px; color: var(--gris); }
 .apps-menu .ck { margin-left: auto; }
 .apps-sep { height: 1px; background: var(--filet); margin: 4px 8px; }
-.btn.icone { width: 32px; padding: 0; }
