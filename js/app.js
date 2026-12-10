@@ -5,11 +5,42 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '2.0';
+const VERSION = '2.1';
 // Palette pensee pour l'impression : teintes et clartes bien differentes (pas d'orange a cote du rouge)
 const COULEURS = ['#E8590C', '#1971C2', '#2F9E44', '#9C36B5', '#F59F00', '#0C8599', '#D6336C', '#795548', '#495057', '#94D82D'];
 const SVGNS = 'http://www.w3.org/2000/svg';
 const $ = (id) => document.getElementById(id);
+
+// ---------- Menu des applis + theme clair / sombre (reglage commun aux applis) ----------
+const APPLIS = [
+  ['Check', 'Notes & tâches', '#4338CA'], ['Index', 'Fiches techniques', '#6D4AFF'], ['Access', 'Annuaire fournisseurs', '#C2255C'],
+  ['Trame', 'Répartition de perçages', '#0E9F6E'], ['Linear', 'Mise en barre', '#2B50FF'], ['Format', 'Débit de panneaux', '#FF4D00'],
+  ['Joint', 'Dilatation et joints', '#0B7285'], ['Masse', 'Poids des éléments', '#9A4A3A'], ['Membrane', 'Étanchéité', '#B45309'],
+  ['Strate', "Épaisseurs d'isolation", '#D4A20B'], ['Maquette', 'Maquettes IFC', '#4D7C0F'], ['Repère', 'Synoptique des plans', '#C026D3'],
+];
+$('appsList').innerHTML = `<div class="apps-label">Mes outils</div>
+  <a href="https://outils-hn.github.io/"><span class="sw" style="background:conic-gradient(#C2255C 0 25%,#6D4AFF 0 50%,#0E9F6E 0 75%,#FF4D00 0)"></span><span class="nm">Accueil</span><span class="rl">Toutes les applis, idées &amp; bugs</span></a>
+  <div class="apps-sep" role="separator"></div>` +
+  APPLIS.map(([nom, role, c]) => { const ici = nom === 'Repère'; return `<a href="https://outils-hn.github.io/${ici ? 'Repere' : nom}/"${ici ? ' aria-current="page"' : ''}><span class="sw" style="background:${c}"></span><span class="nm">${nom}</span><span class="rl">${role.replace('&', '&amp;')}</span>${ici ? '<span class="ck" aria-hidden="true">✓</span>' : ''}</a>`; }).join('');
+document.addEventListener('click', (e) => { const m = $('appsMenu'); if (m.open && !m.contains(e.target)) m.open = false; });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && $('appsMenu').open) { $('appsMenu').open = false; $('appsMenu').querySelector('summary').focus(); } });
+
+const ICONES = {
+  light: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  dark: '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>',
+};
+function themeActuel() {
+  try { const t = localStorage.getItem('outils-theme'); if (t === 'light' || t === 'dark') return t; } catch (e) { /* ignore */ }
+  return matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+}
+function appliquerTheme(k) {
+  document.documentElement.dataset.theme = k;
+  try { localStorage.setItem('outils-theme', k); } catch (e) { /* ignore */ }
+  const nom = k === 'dark' ? 'Thème sombre' : 'Thème clair';
+  $('themeBtn').innerHTML = ICONES[k]; $('themeBtn').title = nom; $('themeBtn').setAttribute('aria-label', `${nom} (cliquer pour changer)`);
+}
+$('themeBtn').addEventListener('click', () => appliquerTheme(themeActuel() === 'dark' ? 'light' : 'dark'));
+appliquerTheme(themeActuel());
 
 // ---------- Etat ----------
 const E = {

@@ -11,9 +11,21 @@
   --accent: #C026D3;
   --accent-doux: #F6E5F8;
   --rayon: 6px;
+  --survol: #fff; --scroll: #E6E4DD; --avert: #FEF3C7; --avert-txt: inherit;
+  color-scheme: light;
   font-family: Geist, Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
   color: var(--encre);
   background: var(--papier);
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --papier: #17161A; --carte: #1F1E23; --encre: #ECEBE6; --gris: #A3A29B; --filet: #34333A;
+  --accent: #D856EA; --accent-doux: #3A1F40; --survol: #2A292F; --scroll: #0F0F12; --avert: #3A2F16; --avert-txt: #F0C060;
+  color-scheme: dark;
+} }
+:root[data-theme="dark"] {
+  --papier: #17161A; --carte: #1F1E23; --encre: #ECEBE6; --gris: #A3A29B; --filet: #34333A;
+  --accent: #D856EA; --accent-doux: #3A1F40; --survol: #2A292F; --scroll: #0F0F12; --avert: #3A2F16; --avert-txt: #F0C060;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
@@ -43,10 +55,10 @@ kbd {
   height: 32px; padding: 0 12px; border: 1px solid var(--encre); border-radius: var(--rayon);
   background: var(--carte); cursor: pointer; font-size: 13px; font-weight: 500; white-space: nowrap;
 }
-.btn:hover:not(:disabled) { background: #fff; }
+.btn:hover:not(:disabled) { background: var(--survol); }
 .btn:disabled { opacity: .4; cursor: default; }
 .btn.principal { background: var(--encre); color: var(--papier); }
-.btn.principal:hover:not(:disabled) { background: #000; }
+.btn.principal:hover:not(:disabled) { filter: brightness(.9); }
 .btn.large { width: 100%; }
 .btn.fait { background: var(--accent); border-color: var(--accent); color: #fff; }
 
@@ -122,7 +134,7 @@ kbd {
 .icone:disabled { opacity: .3; cursor: default; }
 .icone.on { background: var(--accent-doux); }
 
-.scroll { flex: 1; overflow: auto; position: relative; background: #E6E4DD; }
+.scroll { flex: 1; overflow: auto; position: relative; background: var(--scroll); }
 .scroll.main { cursor: grab; }
 .scroll.main.glisse { cursor: grabbing; }
 .vide { position: absolute; inset: 0; display: grid; place-items: center; padding: 30px; }
@@ -174,9 +186,9 @@ kbd {
 
 /* Nouvel indice : reprise des couleurs */
 .reprise { background: var(--accent-doux); border-radius: 8px; padding: 10px 12px; }
-.reprise select { width: 100%; margin: 6px 0 8px; padding: 6px; border: 1px solid #ccc; border-radius: 6px; font: inherit; background: #fff; }
+.reprise select { width: 100%; margin: 6px 0 8px; padding: 6px; border: 1px solid var(--filet); border-radius: 6px; font: inherit; background: var(--carte); color: var(--encre); }
 .reprise .ligne-btn { display: flex; gap: 6px; }
-.averifier { background: #FEF3C7; border-radius: 8px; padding: 10px 12px; }
+.averifier { background: var(--avert); color: var(--avert-txt); border-radius: 8px; padding: 10px 12px; }
 .averifier .btn { margin-top: 6px; }
 
 .tache .statut, .statut-ligne .statut { max-width: 92px; overflow: hidden; text-overflow: ellipsis; }
@@ -232,3 +244,20 @@ body.sans-statut #dlgStatuts .liste-statuts, body.sans-statut #formStatut, body.
 .etat-sync.ok { color: #15803D; background: rgb(21 128 61 / .08); }
 .etat-sync.envoi { color: var(--gris); }
 .etat-sync.horsLigne, .etat-sync.local { color: #B45309; background: rgb(180 83 9 / .08); }
+
+/* Selecteur d'applis + bouton de theme (meme reglage "outils-theme" que les autres applis) */
+.apps { position: relative; }
+.apps > summary { list-style: none; display: flex; align-items: baseline; gap: 10px; cursor: pointer; border-radius: 6px; padding: 2px 6px; margin: -2px -6px; }
+.apps > summary::-webkit-details-marker { display: none; }
+.apps > summary:hover { background: var(--survol); }
+.apps .chev { color: var(--gris); align-self: center; }
+.apps-menu { position: absolute; top: calc(100% + 8px); left: 0; z-index: 50; min-width: 290px; padding: 4px; background: var(--carte); border: 1px solid var(--filet); border-radius: 8px; box-shadow: 0 6px 24px rgba(0,0,0,.18); }
+.apps-menu .apps-label { padding: 6px 8px 4px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--gris); }
+.apps-menu a { white-space: nowrap; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 5px; color: var(--encre); text-decoration: none; font-size: 14px; }
+.apps-menu a:hover, .apps-menu a:focus-visible { background: var(--survol); outline: none; }
+.apps-menu .sw { width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.apps-menu .nm { width: 82px; flex: none; font-weight: 500; }
+.apps-menu .rl { font-size: 12px; color: var(--gris); }
+.apps-menu .ck { margin-left: auto; }
+.apps-sep { height: 1px; background: var(--filet); margin: 4px 8px; }
+.btn.icone { width: 32px; padding: 0; }
