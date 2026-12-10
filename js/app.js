@@ -1,11 +1,11 @@
 // Repere - application principale
 import * as pdfjs from '../lib/pdf.min.mjs';
-import { extraireFormes, formesDansLasso, dedans, aire, nomCalque } from './formes.js';
+import { extraireFormes, formesDansLasso, dedans, aire, boite, nomCalque, soustraire } from './formes.js';
 import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsInterieurs, couvertureTrait } from './regions.js';
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '2.5';
+const VERSION = '2.6';
 // Palette pensee pour l'impression : teintes et clartes bien differentes (pas d'orange a cote du rouge)
 const COULEURS = ['#E8590C', '#1971C2', '#2F9E44', '#9C36B5', '#F59F00', '#0C8599', '#D6336C', '#795548', '#495057', '#94D82D'];
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -1053,6 +1053,26 @@ function chevauche(poly) {
   }
   return false;
 }
+// La forme est decoupee : on lui retire ce qui est deja colorie (plus de bande plus foncee a la jonction).
+// Renvoie la liste des morceaux (vide si tout etait deja colorie). Si le calcul echoue, la forme reste entiere.
+function decouperSurColorie(poly) {
+  // leger decalage (0,002 pt) : evite les cas ou deux cotes tombent exactement sur la meme ligne
+  let morceaux = [poly.map((v, i) => v + 0.002 * Math.sin(i * 12.9898 + 1.7))];
+  for (const p of piecesPage()) {
+    for (const q of p.polys) {
+      const bq = boite(q);
+      const suite = [];
+      for (const m of morceaux) {
+        const bm = boite(m);
+        if (bm[2] < bq[0] || bm[0] > bq[2] || bm[3] < bq[1] || bm[1] > bq[3]) { suite.push(m); continue; }
+        const r = soustraire(m, q);
+        if (r === null) suite.push(m); else suite.push(...r);
+      }
+      morceaux = suite;
+    }
+  }
+  return morceaux.filter((m) => aire(m) > 1);
+}
 const toastVerrou = () => toast('Surtout sur du déjà colorié : Alt pour passer par-dessus (Alt+clic pour changer une pièce de tâche).');
 
 // ---------- Outils souris ----------
@@ -1226,7 +1246,10 @@ function brancherSouris() {
         const [ax, ay] = t.debut, [bx, by] = t.fin;
         const r = [ax, ay, bx, ay, bx, by, ax, by];
         if (!forcer && chevauche(r)) toastVerrou();
-        else ajouterPiece({ genre: 'rect', polys: [r], traits: [] });
+        else {
+          const morceaux = forcer ? [r] : decouperSurColorie(r);
+          if (morceaux.length) ajouterPiece({ genre: 'rect', polys: morceaux, traits: [] }); else toastVerrou();
+        }
       } else clicSimple(ev);
     }
   });
@@ -1363,7 +1386,9 @@ function finirPoly() {
   }
   if (pts.length < 6) return;
   if (!forcer && chevauche(pts)) { toastVerrou(); return; }
-  ajouterPiece({ genre: 'poly', polys: [pts], traits: [] });
+  const morceaux = forcer ? [pts] : decouperSurColorie(pts);
+  if (!morceaux.length) { toastVerrou(); return; }
+  ajouterPiece({ genre: 'poly', polys: morceaux, traits: [] });
 }
 
 // Clic simple : outil Piece, ou Gomme, ou reaffectation d'une piece existante

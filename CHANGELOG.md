@@ -1,5 +1,8 @@
 # Journal des versions — Repère
 
+## 2.6 — 10 décembre 2026
+- Nouveauté : quand un polygone ou un rectangle déborde un peu sur une pièce déjà coloriée, il est découpé : seule la partie libre est coloriée. Plus de bande plus foncée entre deux pièces. Avec Alt, la forme reste entière (par-dessus).
+
 ## 2.5 — 10 décembre 2026
 - Correction : le lasso ne colorie plus deux fois la même vis ou le même trait (ce qui donnait une couleur plus foncée). Un second passage dessus dit « déjà colorié ».
 
