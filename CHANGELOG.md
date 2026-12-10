@@ -1,5 +1,8 @@
 # Journal des versions — Repère
 
+## 2.3 — 10 décembre 2026
+- Nouveauté : l'outil Note (N). Un clic pose une étiquette de texte ou une pastille numérotée (la remarque s'écrit alors dans la légende). En glissant depuis une pièce vers un coin libre, tu ajoutes une flèche. Les notes se déplacent, se modifient (double-clic), s'effacent (Suppr), sont partagées avec l'équipe et apparaissent dans le PDF exporté.
+
 ## 2.2 — 10 décembre 2026
 - Nouveauté : le bandeau du haut est le même que dans les autres applis (compte, Rechercher avec Ctrl+K, Se déconnecter, thème). Le nom du fichier et les boutons Ouvrir / Exporter passent juste en dessous.
 

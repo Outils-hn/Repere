@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '2.2';
+const VERSION = '2.3';
 // Palette pensee pour l'impression : teintes et clartes bien differentes (pas d'orange a cote du rouge)
 const COULEURS = ['#E8590C', '#1971C2', '#2F9E44', '#9C36B5', '#F59F00', '#0C8599', '#D6336C', '#795548', '#495057', '#94D82D'];
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -49,7 +49,7 @@ const E = {
   zoom: 1, base: 1, outil: 'forme', masque: false, reste: false, isole: null,
   epaisseur: 12, // surligneur, en pixels a l'ecran au moment du trace
   derniere: null, // derniere piece creee (pour Maj+clic)
-  taches: [], tacheActive: null, pieces: [], vues: [], ignores: [], legendes: {}, // legendes : page -> {fx, fy} (coin haut-gauche, en fraction de la page affichee) // vues = pages verifiees ; ignores = zones blanches ignorees
+  taches: [], tacheActive: null, pieces: [], vues: [], ignores: [], legendes: {}, notes: [], noteSel: null, typeNote: 'texte', dim: [1, 1], // notes : {id,page,x,y,t,n,a:[x,y]} en fractions de la page ; legendes : page -> {fx, fy} (coin haut-gauche, en fraction de la page affichee) // vues = pages verifiees ; ignores = zones blanches ignorees
   histo: [], futur: [],
 };
 
@@ -57,7 +57,7 @@ const E = {
 // La cle vient de l'empreinte du PDF : rouvrir le meme fichier retrouve les couleurs.
 // Ce qui est enregistre pour un plan (sur ce poste et dans la base de l'equipe)
 const donneesPlan = () => ({
-  v: 1, nom: E.nomFichier, maj: Date.now(), taches: E.taches, vues: E.vues, ignores: E.ignores, legendes: E.legendes,
+  v: 1, nom: E.nomFichier, maj: Date.now(), taches: E.taches, vues: E.vues, ignores: E.ignores, legendes: E.legendes, notes: E.notes,
   pieces: E.pieces.map((p) => ({ ...p, polys: p.polys.map(arr), traits: p.traits.map(arr) })),
 });
 function sauver(envoyerAussi = true) {
@@ -73,7 +73,7 @@ function charger() {
   try {
     const d = JSON.parse(localStorage.getItem(E.cle) || 'null');
     if (d && d.v === 1) {
-      E.taches = d.taches || []; E.pieces = d.pieces || []; E.vues = d.vues || []; E.ignores = d.ignores || []; E.legendes = d.legendes || {};
+      E.taches = d.taches || []; E.pieces = d.pieces || []; E.vues = d.vues || []; E.ignores = d.ignores || []; E.legendes = d.legendes || {}; E.notes = d.notes || [];
       E.base = d.base ?? null; E.aEnvoyer = !!d.aEnvoyer;
       return true;
     }
@@ -161,7 +161,7 @@ async function envoyer() {
 // Charge la version de l'equipe dans l'appli (sans la renvoyer)
 function appliquerEquipe(plan) {
   const d = plan.data || {};
-  E.taches = d.taches || []; E.pieces = d.pieces || []; E.vues = d.vues || []; E.ignores = d.ignores || []; E.legendes = d.legendes || {};
+  E.taches = d.taches || []; E.pieces = d.pieces || []; E.vues = d.vues || []; E.ignores = d.ignores || []; E.legendes = d.legendes || {}; E.notes = d.notes || [];
   E.base = plan.maj; E.aEnvoyer = false; E.histo = []; E.futur = [];
   if (!E.taches.length) E.taches = [{ id: uid(), nom: 'Tâche 1', couleur: COULEURS[0] }];
   if (!E.taches.find((t) => t.id === E.tacheActive)) E.tacheActive = E.taches[0].id;
@@ -209,13 +209,13 @@ async function chargerReglages() {
 function envoyerReglages() { rpc('repere_reglages_enregistrer', { p: { statuts, actifs: statutsActifs } }); }
 
 // ---------- Historique (annuler / retablir) ----------
-function instantane() { return JSON.stringify({ t: E.taches, p: E.pieces, v: E.vues, i: E.ignores }); }
+function instantane() { return JSON.stringify({ t: E.taches, p: E.pieces, v: E.vues, i: E.ignores, n: E.notes }); }
 function memoriser() {
   E.histo.push(instantane());
   if (E.histo.length > 100) E.histo.shift();
   E.futur = [];
 }
-function restaurer(s) { const d = JSON.parse(s); E.taches = d.t; E.pieces = d.p; E.vues = d.v; E.ignores = d.i || []; }
+function restaurer(s) { const d = JSON.parse(s); E.taches = d.t; E.pieces = d.p; E.vues = d.v; E.ignores = d.i || []; E.notes = d.n || []; }
 function annuler() {
   if (!E.histo.length) return;
   E.futur.push(instantane()); restaurer(E.histo.pop()); apresChangement();
@@ -228,7 +228,7 @@ function apresChangement() {
   if (!E.taches.find((t) => t.id === E.tacheActive)) E.tacheActive = E.taches[0]?.id || null;
   if (E.isole && !E.taches.find((t) => t.id === E.isole)) E.isole = null;
   if (E.pieces.length) $('reprise').hidden = true; // on a commence a colorier : plus de proposition
-  sauver(); dessinerPieces(); rendreTaches(); rendreAvance(); majBoutons();
+  sauver(); dessinerPieces(); dessinerNotes(); dessinerLegende(); rendreTaches(); rendreAvance(); majBoutons();
 }
 
 // ---------- Taches ----------
@@ -397,7 +397,7 @@ async function ouvrir(fichier) {
     }
   } catch (e) { /* stockage indisponible */ }
   E.histo = []; E.futur = [];
-  E.taches = []; E.pieces = []; E.vues = []; E.ignores = []; E.legendes = {}; E.isole = null; E.derniere = null;
+  E.taches = []; E.pieces = []; E.vues = []; E.ignores = []; E.legendes = {}; E.notes = []; E.noteSel = null; E.isole = null; E.derniere = null;
   E.base = null; E.aEnvoyer = false; clearTimeout(minuterieEnvoi);
   const retrouve = charger();
   if (!E.taches.length) {
@@ -460,9 +460,11 @@ async function afficherPage(n, ajuster = false) {
   // la vue de pdf.js tient compte de la rotation de la page (/Rotate) : meme repere que l'image
   const vp = info.page.getViewport({ scale: 1 });
   $('svg').setAttribute('viewBox', `0 0 ${vp.width} ${vp.height}`);
+  E.dim = [vp.width, vp.height]; $('nFleches').setAttribute('viewBox', `0 0 ${vp.width} ${vp.height}`);
+  E.noteSel = null;
   $('calque').setAttribute('transform', `matrix(${vp.transform.join(' ')})`);
   if (ajuster) ajusterZoom(false);
-  appliquerZoom();
+  appliquerZoom(); dessinerNotes();
   $('txtPage').textContent = `${n} / ${E.nbPages}`;
   dessinerPieces(); rendreAvance(); majBoutons();
   // calcul des zones en tache de fond pour que le premier clic soit instantane
@@ -603,9 +605,14 @@ function tachesDeLaPage(n) {
   const ids = new Set(E.pieces.filter((p) => p.page === n).map((p) => p.tache));
   return E.taches.filter((t) => ids.has(t.id));
 }
-function tailleLegende(taches, largeurTexte) {
-  const w = 2 * LEG.pad + LEG.carre + LEG.ecart + Math.max(...taches.map((t) => largeurTexte(texteLegende(t))));
-  return [w, 2 * LEG.pad + taches.length * LEG.lh - (LEG.lh - LEG.carre)];
+// Notes numerotees d'une page, dans l'ordre de creation : [{ num, texte }]
+const numerotees = (n) => E.notes.filter((q) => q.page === n && q.n).map((q, i) => ({ num: i + 1, texte: texteSur(q.t).replace(/\s*\n\s*/g, ' ').slice(0, 90) }));
+// Le PDF (police standard) ne sait ecrire que le latin : le reste devient « ? »
+const texteSur = (s) => String(s || '').replace(/[^\n\x20-\x7E\u00A0-\u00FF\u20AC\u2013\u2014\u2018\u2019\u201C\u201D\u2026\u0152\u0153]/g, '?');
+function tailleLegende(taches, largeurTexte, nums = []) {
+  const lignes = [...taches.map(texteLegende), ...nums.map((q) => q.texte)];
+  const w = 2 * LEG.pad + LEG.carre + LEG.ecart + Math.max(...lignes.map(largeurTexte));
+  return [w, 2 * LEG.pad + lignes.length * LEG.lh - (LEG.lh - LEG.carre)];
 }
 // Coin le plus libre de la page (le moins de traits du dessin sous la legende)
 function placeAuto(info, w, h) {
@@ -643,11 +650,13 @@ function dessinerLegende() {
   const el = $('legende');
   const info = E.pages.get(E.page);
   const taches = info ? tachesDeLaPage(E.page) : [];
-  if (!taches.length || E.reste) { el.hidden = true; return; }
-  const [w, h] = tailleLegende(taches, largeurEcran);
+  const nums = numerotees(E.page);
+  if ((!taches.length && !nums.length) || E.reste) { el.hidden = true; return; }
+  const [w, h] = tailleLegende(taches, largeurEcran, nums);
   const [fx, fy] = positionLegende(E.page, info, w, h);
-  el.innerHTML = taches.map((t) => `<div class="leg-ligne"><span class="leg-carre" style="background:${t.couleur}"></span><span></span></div>`).join('');
-  el.querySelectorAll('.leg-ligne span:last-child').forEach((sp, i) => { sp.textContent = texteLegende(taches[i]); });
+  el.innerHTML = taches.map((t) => `<div class="leg-ligne"><span class="leg-carre" style="background:${t.couleur}"></span><span></span></div>`).join('')
+    + nums.map((q) => `<div class="leg-ligne"><span class="leg-num">${q.num}</span><span></span></div>`).join('');
+  el.querySelectorAll('.leg-ligne span:last-child').forEach((sp, i) => { sp.textContent = i < taches.length ? texteLegende(taches[i]) : nums[i - taches.length].texte; });
   el.style.left = `${fx * 100}%`; el.style.top = `${fy * 100}%`;
   el.hidden = false;
 }
@@ -673,6 +682,156 @@ function brancherLegende() {
   el.addEventListener('pointerup', fin);
   el.addEventListener('pointercancel', fin);
   el.addEventListener('dblclick', () => { delete E.legendes[E.page]; sauver(); dessinerLegende(); toast('Légende replacée automatiquement.'); });
+}
+
+// ---------- Notes : etiquettes de texte, pastilles numerotees, fleches ----------
+// Positions en fractions de la page affichee (comme la legende) ; tailles en points x --k, comme dans l'export.
+const NOTE = { padx: 5, pady: 4, lh: 13, fs: 11, d: 16 };
+let elNotes = new Map(), editeur = null;
+const frac = (ev) => { const r = $('feuille').getBoundingClientRect(); return [(ev.clientX - r.left) / r.width, (ev.clientY - r.top) / r.height]; };
+const bornes = (v) => Math.max(0, Math.min(1, Math.round(v * 1e4) / 1e4));
+function dessinerNotes() {
+  const cont = $('notes'), fl = $('nFleches');
+  cont.querySelectorAll('.note').forEach((e) => e.remove());
+  fl.innerHTML = ''; elNotes = new Map();
+  if (E.noteSel && !E.notes.find((q) => q.id === E.noteSel)) E.noteSel = null;
+  const ordre = E.notes.filter((q) => q.page === E.page && q.n);
+  for (const q of E.notes.filter((x) => x.page === E.page)) {
+    const el = document.createElement('div');
+    el.className = 'note' + (q.n ? ' num' : '') + (q.id === E.noteSel ? ' sel' : '');
+    el.textContent = q.n ? String(ordre.indexOf(q) + 1) : q.t;
+    if (q.n) el.title = q.t;
+    let ligne = null, pointe = null;
+    if (q.a) {
+      ligne = document.createElementNS(SVGNS, 'line'); ligne.setAttribute('class', 'fleche');
+      pointe = document.createElementNS(SVGNS, 'circle'); pointe.setAttribute('class', 'pointe' + (q.id === E.noteSel ? ' sel' : '')); pointe.setAttribute('r', 2.5);
+      fl.append(ligne, pointe);
+    }
+    cont.appendChild(el);
+    elNotes.set(q.id, { el, ligne, pointe });
+    placerNote(q);
+    branchePoignee(q, el, 'deplace');
+    if (pointe) branchePoignee(q, pointe, 'cible');
+    el.addEventListener('dblclick', () => editerNote(q));
+  }
+}
+function placerNote(q) {
+  const o = elNotes.get(q.id);
+  if (!o) return;
+  const f = $('feuille'), W = f.offsetWidth || 1, H = f.offsetHeight || 1;
+  o.el.style.left = `${q.x * 100}%`; o.el.style.top = `${q.y * 100}%`;
+  if (!o.ligne) return;
+  const cx = (q.x + o.el.offsetWidth / 2 / W) * E.dim[0], cy = (q.y + o.el.offsetHeight / 2 / H) * E.dim[1];
+  const tx = q.a[0] * E.dim[0], ty = q.a[1] * E.dim[1];
+  o.ligne.setAttribute('x1', cx); o.ligne.setAttribute('y1', cy); o.ligne.setAttribute('x2', tx); o.ligne.setAttribute('y2', ty);
+  o.pointe.setAttribute('cx', tx); o.pointe.setAttribute('cy', ty);
+}
+function selectionner(id) {
+  E.noteSel = id;
+  document.querySelectorAll('.note.sel, .pointe.sel').forEach((e) => e.classList.remove('sel'));
+  const o = elNotes.get(id);
+  if (o) { o.el.classList.add('sel'); o.pointe?.classList.add('sel'); }
+}
+// Deplacer une etiquette, deplacer la pointe d'une fleche (Alt+glisser depuis l'etiquette : tirer une fleche)
+function branchePoignee(q, el, genre) {
+  let g = null;
+  el.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0 || E.outil !== 'note') return;
+    ev.preventDefault(); ev.stopPropagation();
+    selectionner(q.id);
+    const [fx, fy] = frac(ev);
+    g = { type: genre === 'deplace' && ev.altKey ? 'fleche' : genre, dx: fx - q.x, dy: fy - q.y, avant: instantane(), fait: false };
+    el.setPointerCapture(ev.pointerId);
+  });
+  el.addEventListener('pointermove', (ev) => {
+    if (!g) return;
+    const [fx, fy] = frac(ev);
+    if (!g.fait) { E.histo.push(g.avant); if (E.histo.length > 100) E.histo.shift(); E.futur = []; g.fait = true; majBoutons(); }
+    if (g.type === 'deplace') { q.x = bornes(fx - g.dx); q.y = bornes(fy - g.dy); }
+    else q.a = [bornes(fx), bornes(fy)];
+    if (g.type === 'fleche' && !elNotes.get(q.id).ligne) { dessinerNotes(); return; }
+    placerNote(q);
+  });
+  const fin = () => { if (!g) return; const t = g; g = null; if (t.fait) { sauver(); dessinerNotes(); selectionner(q.id); } };
+  el.addEventListener('pointerup', fin); el.addEventListener('pointercancel', fin);
+  if (genre === 'cible') el.addEventListener('dblclick', () => { memoriser(); q.a = null; sauver(); dessinerNotes(); toast('Flèche retirée.'); });
+}
+function fermerEditeur() { if (editeur) { const e = editeur; editeur = null; e.remove(); } }
+// q = note existante, ou null pour en creer une en `pos` ({x, y, a})
+function editerNote(q, pos) {
+  fermerEditeur();
+  const ta = document.createElement('textarea');
+  ta.className = 'note-editeur'; ta.rows = 1; ta.value = q ? q.t : '';
+  ta.placeholder = (q ? q.n : E.typeNote === 'num') ? 'Remarque' : 'Texte';
+  ta.style.left = `${(q ? q.x : pos.x) * 100}%`; ta.style.top = `${(q ? q.y : pos.y) * 100}%`;
+  $('notes').appendChild(ta); editeur = ta;
+  if (q) { const o = elNotes.get(q.id); if (o) o.el.style.visibility = 'hidden'; }
+  let fini = false;
+  const valider = (ok) => {
+    if (fini) return; fini = true;
+    const txt = ta.value.trim();
+    if (editeur === ta) editeur = null;
+    ta.remove();
+    if (ok && q) {
+      if (!txt) { supprimerNote(q.id); return; }
+      if (txt !== q.t) { memoriser(); q.t = txt; sauver(); dessinerLegende(); }
+    } else if (ok && txt) {
+      memoriser();
+      const nq = { id: uid(), page: E.page, x: pos.x, y: pos.y, t: txt, n: E.typeNote === 'num', a: pos.a };
+      E.notes.push(nq); E.noteSel = nq.id; sauver(); dessinerLegende();
+    }
+    dessinerNotes();
+  };
+  ta.addEventListener('keydown', (ev) => {
+    ev.stopPropagation();
+    if (ev.key === 'Enter' && !ev.shiftKey) { ev.preventDefault(); valider(true); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); valider(false); }
+  });
+  ta.addEventListener('blur', () => valider(true));
+  setTimeout(() => { ta.focus(); ta.select(); }, 30);
+}
+function supprimerNote(id) {
+  memoriser();
+  E.notes = E.notes.filter((q) => q.id !== id);
+  E.noteSel = null; sauver(); dessinerNotes(); dessinerLegende();
+}
+function brancherNotes() {
+  const svg = $('svg');
+  let g = null;
+  const apercu = (cx, cy) => {
+    $('nFleches').querySelectorAll('.apercu').forEach((e) => e.remove());
+    if (cx == null) return;
+    const l = document.createElementNS(SVGNS, 'line'), p = document.createElementNS(SVGNS, 'circle');
+    l.setAttribute('class', 'fleche apercu'); p.setAttribute('class', 'pointe apercu'); p.setAttribute('r', 2.5);
+    l.setAttribute('x1', g.fx * E.dim[0]); l.setAttribute('y1', g.fy * E.dim[1]); l.setAttribute('x2', cx * E.dim[0]); l.setAttribute('y2', cy * E.dim[1]);
+    p.setAttribute('cx', g.fx * E.dim[0]); p.setAttribute('cy', g.fy * E.dim[1]);
+    $('nFleches').append(l, p);
+  };
+  svg.addEventListener('pointerdown', (ev) => {
+    if (E.outil !== 'note' || !E.doc || ev.button !== 0 || espace) return;
+    ev.preventDefault();
+    document.querySelectorAll('.note.sel, .pointe.sel').forEach((e) => e.classList.remove('sel')); E.noteSel = null;
+    const [fx, fy] = frac(ev);
+    g = { fx, fy, x0: ev.clientX, y0: ev.clientY, glisse: false };
+    svg.setPointerCapture(ev.pointerId);
+  });
+  svg.addEventListener('pointermove', (ev) => {
+    if (!g) return;
+    if (!g.glisse && Math.hypot(ev.clientX - g.x0, ev.clientY - g.y0) > 8) g.glisse = true;
+    if (g.glisse) { const [cx, cy] = frac(ev); apercu(cx, cy); }
+  });
+  svg.addEventListener('pointerup', (ev) => {
+    if (!g || ev.button !== 0) return;
+    const t = g; g = null; apercu(null);
+    const [fx, fy] = frac(ev);
+    // glisser depuis une piece : la pointe reste la ou on a appuye, l'etiquette va la ou on relache
+    if (t.glisse) editerNote(null, { x: bornes(fx), y: bornes(fy), a: [bornes(t.fx), bornes(t.fy)] });
+    else editerNote(null, { x: bornes(t.fx), y: bornes(t.fy), a: null });
+  });
+  svg.addEventListener('pointercancel', () => { g = null; $('nFleches').querySelectorAll('.apercu').forEach((e) => e.remove()); });
+  const choisir = (t) => { E.typeNote = t; $('typeTexte').classList.toggle('actif', t === 'texte'); $('typeNum').classList.toggle('actif', t === 'num'); };
+  $('typeTexte').addEventListener('click', () => choisir('texte'));
+  $('typeNum').addEventListener('click', () => choisir('num'));
 }
 
 // ---------- Ce qui reste (zones encore blanches) ----------
@@ -963,6 +1122,7 @@ function brancherSouris() {
       sc.classList.add('glisse'); svg.setPointerCapture(ev.pointerId); ev.preventDefault(); return;
     }
     if (ev.button !== 0) return;
+    if (E.outil === 'note') return; // gere par brancherNotes
     forcer = ev.altKey;
     ev.preventDefault(); // evite qu'un texte selectionne ailleurs parte en glisser-deposer
     window.getSelection()?.removeAllRanges();
@@ -1175,6 +1335,7 @@ function finirPoly() {
 
 // Clic simple : outil Piece, ou Gomme, ou reaffectation d'une piece existante
 function clicSimple(ev) {
+  if (E.outil === 'note') return;
   const [x, y] = versPdf(ev);
   const existante = pieceSous(x, y);
   if (E.outil === 'gomme') return; // gere par glisser (gommerA)
@@ -1300,6 +1461,7 @@ async function reprendre(cleSource) {
   E.taches = src.taches.map((t) => ({ ...t }));
   E.ignores = (src.ignores || []).filter((z) => z.page <= E.nbPages);
   E.legendes = { ...(src.legendes || {}) };
+  E.notes = (src.notes || []).filter((n) => n.page <= E.nbPages).map((n) => ({ ...n, id: uid(), a: n.a ? [...n.a] : null }));
   E.vues = []; // le nouvel indice est a re-verifier
   E.pieces = [];
   let exactes = 0, aVoir = 0, perdues = 0;
@@ -1347,12 +1509,13 @@ async function exporter() {
   const { PDFDocument, rgb, StandardFonts, degrees } = window.PDFLib || await chargerPdfLib();
   const pdf = await PDFDocument.load(E.bytes.slice(), { ignoreEncryption: true });
   const police = await pdf.embedFont(StandardFonts.Helvetica);
+  const policeGras = await pdf.embedFont(StandardFonts.HelveticaBold);
   const pages = pdf.getPages();
   const hexa = (h) => rgb(parseInt(h.slice(1, 3), 16) / 255, parseInt(h.slice(3, 5), 16) / 255, parseInt(h.slice(5, 7), 16) / 255);
   for (let i = 0; i < pages.length; i++) {
     const pg = pages[i];
     const liste = E.pieces.filter((p) => p.page === i + 1);
-    if (!liste.length) continue;
+    if (!liste.length && !E.notes.some((q) => q.page === i + 1)) continue;
     const { x: mx, y: my, height: mh } = pg.getMediaBox();
     // drawSvgPath : origine en haut a gauche, y vers le bas -> on retourne y
     const d = (pts, ferme) => {
@@ -1379,22 +1542,59 @@ async function exporter() {
     const info = await infosPage(i + 1);
     regionsDe(info);
     const taches = tachesDeLaPage(i + 1);
+    const nums = numerotees(i + 1);
     const larg = (txt) => police.widthOfTextAtSize(txt, LEG.fs);
-    const [w, h] = tailleLegende(taches, larg);
     const vp = info.page.getViewport({ scale: 1 });
-    const [fx, fy] = positionLegende(i + 1, info, w, h);
-    const ox = fx * vp.width, oy = fy * vp.height;
-    const P = (x, y) => vp.convertToPdfPoint(ox + x, oy + y); // point de la legende -> point PDF
-    const rectangle = (x, y, rw, rh) => [P(x, y), P(x + rw, y), P(x + rw, y + rh), P(x, y + rh)].map(([X, Y], k) => `${k ? 'L' : 'M'}${X.toFixed(2)} ${(-Y).toFixed(2)}`).join('') + 'Z';
-    const [ax, ay] = P(0, 0), [bx, by] = P(1, 0);
+    const noir = rgb(0.08, 0.08, 0.08);
+    // Du repere de la page affichee (y vers le bas, rotation comprise) vers le PDF
+    const Pp = (x, y) => vp.convertToPdfPoint(x, y);
+    const chemin = (pts, ferme) => pts.map(([x, y], k) => { const [X, Y] = Pp(x, y); return `${k ? 'L' : 'M'}${X.toFixed(2)} ${(-Y).toFixed(2)}`; }).join('') + (ferme ? 'Z' : '');
+    const disque = (cx, cy, r) => chemin(Array.from({ length: 24 }, (_v, k) => [cx + r * Math.cos((k * Math.PI) / 12), cy + r * Math.sin((k * Math.PI) / 12)]), true);
+    const [ax, ay] = Pp(0, 0), [bx, by] = Pp(1, 0);
     const angle = (Math.atan2(by - ay, bx - ax) * 180) / Math.PI; // sens du texte (page tournee)
-    pg.drawSvgPath(rectangle(0, 0, w, h), { x: 0, y: 0, color: rgb(1, 1, 1), opacity: 0.94, borderColor: rgb(0.25, 0.25, 0.25), borderWidth: 0.6 });
-    taches.forEach((t, k) => {
-      const y = LEG.pad + k * LEG.lh;
-      pg.drawSvgPath(rectangle(LEG.pad, y, LEG.carre, LEG.carre), { x: 0, y: 0, color: hexa(t.couleur), opacity: 0.85 });
-      const [tx, ty] = P(LEG.pad + LEG.carre + LEG.ecart, y + LEG.carre - 1.5);
-      pg.drawText(texteLegende(t), { x: tx, y: ty, size: LEG.fs, font: police, color: rgb(0.08, 0.08, 0.08), rotate: degrees(angle) });
+    const texteA = (txt, x, y, taille, gras, couleur) => { const [X, Y] = Pp(x, y); pg.drawText(txt, { x: X, y: Y, size: taille, font: gras ? policeGras : police, color: couleur, rotate: degrees(angle) }); };
+    if (taches.length || nums.length) {
+      const [w, h] = tailleLegende(taches, larg, nums);
+      const [fx, fy] = positionLegende(i + 1, info, w, h);
+      const ox = fx * vp.width, oy = fy * vp.height;
+      pg.drawSvgPath(chemin([[ox, oy], [ox + w, oy], [ox + w, oy + h], [ox, oy + h]], true), { x: 0, y: 0, color: rgb(1, 1, 1), opacity: 0.94, borderColor: rgb(0.25, 0.25, 0.25), borderWidth: 0.6 });
+      taches.forEach((t, k) => {
+        const y = oy + LEG.pad + k * LEG.lh;
+        pg.drawSvgPath(chemin([[ox + LEG.pad, y], [ox + LEG.pad + LEG.carre, y], [ox + LEG.pad + LEG.carre, y + LEG.carre], [ox + LEG.pad, y + LEG.carre]], true), { x: 0, y: 0, color: hexa(t.couleur), opacity: 0.85 });
+        texteA(texteLegende(t), ox + LEG.pad + LEG.carre + LEG.ecart, y + LEG.carre - 1.5, LEG.fs, false, noir);
+      });
+      nums.forEach((q, k) => {
+        const y = oy + LEG.pad + (taches.length + k) * LEG.lh, cx = ox + LEG.pad + LEG.carre / 2, cy = y + LEG.carre / 2;
+        pg.drawSvgPath(disque(cx, cy, LEG.carre / 2), { x: 0, y: 0, color: noir });
+        const tw = policeGras.widthOfTextAtSize(String(q.num), 7.5);
+        texteA(String(q.num), cx - tw / 2, cy + 2.6, 7.5, true, rgb(1, 1, 1));
+        texteA(q.texte, ox + LEG.pad + LEG.carre + LEG.ecart, y + LEG.carre - 1.5, LEG.fs, false, noir);
+      });
+    }
+    // notes : fleches d'abord, etiquettes par-dessus
+    const lesNotes = E.notes.filter((q) => q.page === i + 1);
+    const ordre = lesNotes.filter((q) => q.n);
+    const mise = lesNotes.map((q) => {
+      const lignes = texteSur(q.t).split('\n');
+      const w = q.n ? NOTE.d : 2 * NOTE.padx + Math.max(...lignes.map((l) => police.widthOfTextAtSize(l, NOTE.fs))), h = q.n ? NOTE.d : 2 * NOTE.pady + lignes.length * NOTE.lh;
+      return { q, lignes, w, h, x: q.x * vp.width, y: q.y * vp.height };
     });
+    for (const m of mise) {
+      if (!m.q.a) continue;
+      const tx = m.q.a[0] * vp.width, ty = m.q.a[1] * vp.height;
+      pg.drawSvgPath(chemin([[m.x + m.w / 2, m.y + m.h / 2], [tx, ty]], false), { x: 0, y: 0, borderColor: noir, borderWidth: 0.9 });
+      pg.drawSvgPath(disque(tx, ty, 2.5), { x: 0, y: 0, color: noir });
+    }
+    for (const m of mise) {
+      if (m.q.n) {
+        const cx = m.x + NOTE.d / 2, cy = m.y + NOTE.d / 2, s = String(ordre.indexOf(m.q) + 1);
+        pg.drawSvgPath(disque(cx, cy, NOTE.d / 2), { x: 0, y: 0, color: noir });
+        texteA(s, cx - policeGras.widthOfTextAtSize(s, 10) / 2, cy + 3.5, 10, true, rgb(1, 1, 1));
+      } else {
+        pg.drawSvgPath(chemin([[m.x, m.y], [m.x + m.w, m.y], [m.x + m.w, m.y + m.h], [m.x, m.y + m.h]], true), { x: 0, y: 0, color: rgb(1, 0.957, 0.722), borderColor: rgb(0.25, 0.25, 0.25), borderWidth: 0.6 });
+        m.lignes.forEach((l, k) => texteA(l, m.x + NOTE.padx, m.y + NOTE.pady + k * NOTE.lh + 9.6, NOTE.fs, false, noir));
+      }
+    }
   }
   const out = await pdf.save();
   const a = document.createElement('a');
@@ -1426,6 +1626,8 @@ function choisirOutil(o) {
   document.querySelectorAll('.outil[data-outil]').forEach((b) => b.classList.toggle('actif', b.dataset.outil === o));
   $('feuille').classList.toggle('gomme', o === 'gomme');
   $('groupeEp').hidden = o !== 'surligneur';
+  $('groupeNote').hidden = o !== 'note'; $('feuille').classList.toggle('mode-note', o === 'note');
+  if (o !== 'note') { E.noteSel = null; fermerEditeur(); dessinerNotes(); }
   $('btnFormes').classList.toggle('contient', o === 'poly' || o === 'rect');
   $('menuFormes').hidden = true;
 }
@@ -1445,13 +1647,13 @@ function changerPage(n) {
 function brancherClavier() {
   document.addEventListener('keydown', (ev) => {
     if (document.querySelector('dialog[open]')) return; // fenetre ouverte : pas de raccourcis
-    if (ev.target.closest('input')) { if (ev.key === 'Escape') ev.target.blur(); return; }
+    if (ev.target.closest('input, textarea')) { if (ev.key === 'Escape') ev.target.blur(); return; }
     const k = ev.key.toLowerCase();
     if (ev.code === 'Space') { if (!espace) { espace = true; $('scroll').classList.add('main'); } ev.preventDefault(); return; }
     if ((ev.ctrlKey || ev.metaKey) && k === 'z' && !ev.shiftKey) { ev.preventDefault(); annuler(); return; }
     if ((ev.ctrlKey || ev.metaKey) && (k === 'y' || (k === 'z' && ev.shiftKey))) { ev.preventDefault(); retablir(); return; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
-    const outils = { f: 'forme', s: 'surligneur', l: 'lasso', p: 'poly', r: 'rect', g: 'gomme' };
+    const outils = { f: 'forme', s: 'surligneur', l: 'lasso', p: 'poly', r: 'rect', g: 'gomme', n: 'note' };
     if (outils[k]) choisirOutil(outils[k]);
     else if (k === '[') changerEpaisseur(E.epaisseur / 1.25);
     else if (k === ']') changerEpaisseur(E.epaisseur * 1.25);
@@ -1466,7 +1668,8 @@ function brancherClavier() {
     else if (k === '0') ajusterZoom();
     else if (k === 'pagedown') changerPage(E.page + 1);
     else if (k === 'pageup') changerPage(E.page - 1);
-    else if (k === 'escape') { trace = null; majTrace(); $('menuFormes').hidden = true; }
+    else if ((k === 'delete' || k === 'backspace') && E.noteSel) supprimerNote(E.noteSel);
+    else if (k === 'escape') { if (E.noteSel) { E.noteSel = null; dessinerNotes(); } trace = null; majTrace(); $('menuFormes').hidden = true; }
     else if (k === '?') $('dlgAide').showModal();
     else if (k === 'enter' && trace?.genre === 'poly') { forcer = ev.altKey; finirPoly(); }
     else if (/^[1-9]$/.test(k) && E.taches[+k - 1]) { E.tacheActive = E.taches[+k - 1].id; rendreTaches(); }
@@ -1535,6 +1738,7 @@ brancherInterface();
 brancherSouris();
 brancherClavier();
 brancherLegende();
+brancherNotes();
 if (lireSession()) chargerReglages();
 window.addEventListener('focus', verifierEquipe);
 window.addEventListener('beforeunload', (e) => { if (E.aEnvoyer && lireSession()) { envoyer(); e.preventDefault(); } });
