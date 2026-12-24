@@ -1,5 +1,9 @@
 # Journal des versions — Repère
 
+## 2.9 — 24 décembre 2026
+
+- Nouveauté : en haut à droite, les boutons sont dans le même ordre partout (Rechercher, ton nom, Se déconnecter, thème), et l'icône du thème montre celui que tu obtiens en cliquant.
+
 ## 2.8 — 24 décembre 2026
 
 - Nouveauté : le bas de page affiche le bon numéro de version, avec « À propos » et « Suggestion / bug » comme dans les autres applis.
