@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '2.8';
+const VERSION = '2.9';
 // Palette pensee pour l'impression : teintes et clartes bien differentes (pas d'orange a cote du rouge)
 const COULEURS = ['#E8590C', '#1971C2', '#2F9E44', '#9C36B5', '#F59F00', '#0C8599', '#D6336C', '#795548', '#495057', '#94D82D'];
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -37,7 +37,7 @@ function appliquerTheme(k) {
   document.documentElement.dataset.theme = k;
   try { localStorage.setItem('outils-theme', k); } catch (e) { /* ignore */ }
   const nom = k === 'dark' ? 'Thème sombre' : 'Thème clair';
-  $('themeBtn').innerHTML = ICONES[k]; $('themeBtn').title = nom; $('themeBtn').setAttribute('aria-label', `${nom} (cliquer pour changer)`);
+  $('themeBtn').innerHTML = ICONES[k === 'dark' ? 'light' : 'dark']; /* icone du theme obtenu en cliquant */ $('themeBtn').title = nom; $('themeBtn').setAttribute('aria-label', `${nom} (cliquer pour changer)`);
 }
 $('themeBtn').addEventListener('click', () => appliquerTheme(themeActuel() === 'dark' ? 'light' : 'dark'));
 appliquerTheme(themeActuel());
