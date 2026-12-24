@@ -1,5 +1,10 @@
 # Journal des versions — Repère
 
+## 2.8 — 24 décembre 2026
+
+- Nouveauté : le bas de page affiche le bon numéro de version, avec « À propos » et « Suggestion / bug » comme dans les autres applis.
+- Nouveauté : « Ce qui reste » sans PDF ouvert le dit, au lieu de ne rien faire.
+
 ## 2.7 — 10 décembre 2026
 - Nouveauté : pendant un polygone, clic droit ouvre un petit menu (Valider le contour, Valider par-dessus, Retirer le dernier point, Annuler). Retour arrière retire le dernier point, Alt+Entrée valide par-dessus.
 - Nouveauté : outil « Retoucher » (touche C, dans le menu Formes) : clic sur une pièce, puis on glisse ses points pour corriger son contour. Les petits points au milieu des côtés ajoutent un point, double-clic sur un point le retire, Maj cale l'angle.
