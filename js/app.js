@@ -5,7 +5,7 @@ import { construireRegions, zoneSous, contourZone, aireZone, boiteZone, pointsIn
 
 pdfjs.GlobalWorkerOptions.workerSrc = new URL('../lib/pdf.worker.min.mjs', import.meta.url).href;
 
-const VERSION = '2.6';
+const VERSION = '2.8';
 // Palette pensee pour l'impression : teintes et clartes bien differentes (pas d'orange a cote du rouge)
 const COULEURS = ['#E8590C', '#1971C2', '#2F9E44', '#9C36B5', '#F59F00', '#0C8599', '#D6336C', '#795548', '#495057', '#94D82D'];
 const SVGNS = 'http://www.w3.org/2000/svg';
@@ -893,7 +893,7 @@ function dessinerReste() {
   }
 }
 function basculerReste() {
-  if (!E.doc) return;
+  if (!E.doc) { toast("Ouvre d'abord un PDF."); return; }
   E.reste = !E.reste;
   $('btnReste').classList.toggle('actif', E.reste);
   dessinerPieces();
@@ -1859,6 +1859,7 @@ function brancherInterface() {
   document.body.classList.toggle('sans-statut', !statutsActifs);
   $('chkStatuts').addEventListener('change', (e) => activerStatuts(e.target.checked));
   $('btnAide').addEventListener('click', () => $('dlgAide').showModal());
+  $('btnApropos').addEventListener('click', () => $('dlgApropos').showModal());
   $('btnFormes').addEventListener('click', (e) => { e.stopPropagation(); $('menuFormes').hidden = !$('menuFormes').hidden; });
   document.addEventListener('click', (e) => { if (!e.target.closest('.menu-formes')) $('menuFormes').hidden = true; });
   $('btnReprise').addEventListener('click', () => reprendre($('selReprise').value));
@@ -1897,7 +1898,7 @@ function brancherInterface() {
     if (f) ouvrir(f);
   });
   window.addEventListener('resize', () => { if (E.doc) appliquerZoom(); });
-  $('version').textContent = 'v' + VERSION;
+  $('version').textContent = 'v' + VERSION; $('versionApropos').textContent = VERSION;
 }
 
 brancherInterface();
